@@ -22,6 +22,12 @@ import { piecesForGrams } from '../lib/pieceWeights';
 import { placeholderImage } from '../lib/placeholder';
 import ProductReviews from './ProductReviews';
 import ProductImageGallery from './ProductImageGallery';
+import { HERITAGE as H } from '../theme';
+
+const label = {
+  display: 'block', mb: 0.75, fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.12em',
+  textTransform: 'uppercase', color: H.brass.dark,
+};
 import { productImages as getProductImages } from '../lib/productImages';
 
 const WEIGHT_OPTIONS = [
@@ -77,51 +83,47 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
       <Dialog
         open={open}
         onClose={onClose}
-        maxWidth="xs"
+        maxWidth="sm"
         fullWidth
         scroll="body"
-        BackdropProps={{ sx: { backgroundColor: 'rgba(15, 15, 15, 0.72)' } }}
-        PaperProps={{
-          sx: {
-            borderRadius: 3,
-            overflow: 'hidden',
-            boxShadow: '0 32px 64px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,0,0,0.06)',
-            my: { xs: 2, sm: 4 },
-          },
-        }}
+        PaperProps={{ sx: { overflow: 'hidden', my: { xs: 2, sm: 4 }, mx: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: undefined } } }}
       >
-        <Box sx={{ position: 'relative' }}>
-          <ProductImageGallery images={productImages} alt={product.name} />
+        <Box sx={{ position: 'relative', bgcolor: H.sand, borderBottom: `1px solid ${H.hairline}` }}>
+          <ProductImageGallery images={productImages} alt={product.name} height={{ xs: 260, sm: 360 }} />
           <IconButton
             onClick={onClose}
             sx={{
               position: 'absolute', top: 8, right: 8,
-              bgcolor: 'rgba(255,255,255,0.9)', '&:hover': { bgcolor: 'rgba(255,255,255,1)' },
+              bgcolor: 'rgba(255, 253, 249, 0.92)', border: `1px solid ${H.hairline}`, '&:hover': { bgcolor: H.cream },
             }}
+            aria-label="Close"
           >
             <CloseIcon fontSize="small" />
           </IconButton>
         </Box>
 
-        <Box sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
-            <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+        <Box sx={{ p: { xs: 2.25, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          {storeName && <Typography variant="overline" sx={{ lineHeight: 1 }}>{storeName}</Typography>}
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
+            <Typography variant="h5" component="h2" sx={{ fontSize: { xs: '1.4rem', sm: '1.65rem' } }}>
               {product.name}
             </Typography>
             <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-              <Typography variant="h6" color="primary.main" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+              <Typography sx={{ color: H.terracotta.main, fontWeight: 700, fontSize: { xs: '1.25rem', sm: '1.4rem' }, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
                 {formatINR(displayPrice)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">/ {product.unit}</Typography>
+              <Typography variant="caption" color="text.secondary">per {product.unit}</Typography>
             </Box>
           </Box>
 
           {outOfStock ? (
             <Chip label="Sold out" size="small" sx={{ alignSelf: 'flex-start' }} />
           ) : (
-            <Typography variant="caption" color="text.secondary">
-              In stock: {product.quantity} {product.unit}
-            </Typography>
+            <Chip
+              size="small" color="success"
+              label={<Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>In stock · {product.quantity} {product.unit}</Box>}
+              sx={{ alignSelf: 'flex-start' }}
+            />
           )}
 
           {product.warning && (
@@ -131,7 +133,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
           )}
 
           {product.description && (
-            <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.65 }}>
               {product.description}
             </Typography>
           )}
@@ -139,7 +141,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
           <ProductReviews productId={product.id} />
 
           {existingLines.length > 0 && (
-            <Paper variant="outlined" sx={{ p: 1.25 }}>
+            <Paper variant="outlined" sx={{ p: 1.5, bgcolor: H.sand, borderColor: H.hairline }}>
               <Typography variant="caption" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
                 <ShoppingCartCheckoutIcon sx={{ fontSize: 15 }} color="primary" />
                 Already in your cart
@@ -170,8 +172,8 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
           <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
             {!isPiece && (
               <Box sx={{ flex: '1 1 auto' }}>
-                <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', mb: 0.5 }}>
-                  {unitType === 'volume' ? 'Volume' : 'Weight'}
+                <Typography sx={label}>
+                  {unitType === 'volume' ? 'Choose volume' : 'Choose weight'}
                 </Typography>
                 <ToggleButtonGroup
                   exclusive
@@ -185,7 +187,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
                     const tierKey = unitType === 'volume' ? 'milliliters' : 'grams';
                     const inCartQty = existingLines.find((l) => l[tierKey] === w.amount)?.qty || 0;
                     return (
-                      <ToggleButton key={w.amount} value={w.amount} sx={{ px: 1.25, fontWeight: 600, textTransform: 'none' }}>
+                      <ToggleButton key={w.amount} value={w.amount} sx={{ px: 1.5, py: 0.75, fontWeight: 600, textTransform: 'none', fontVariantNumeric: 'tabular-nums' }}>
                         <Badge
                           badgeContent={inCartQty}
                           color="primary"
@@ -201,20 +203,18 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
             )}
 
             <Box>
-              <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: 'block', mb: 0.5 }}>
-                Quantity
-              </Typography>
+              <Typography sx={label}>Quantity</Typography>
               <Box
                 sx={{
-                  display: 'flex', alignItems: 'center', border: '1.5px solid', borderColor: 'primary.main',
-                  borderRadius: 2, opacity: outOfStock ? 0.4 : 1, width: 'fit-content',
+                  display: 'flex', alignItems: 'center', border: `1px solid ${H.inputBorder}`, bgcolor: H.cream,
+                  borderRadius: 1.5, opacity: outOfStock ? 0.4 : 1, width: 'fit-content', height: 40,
                 }}
               >
                 <IconButton size="small" disabled={outOfStock || qty <= 1}
                   onClick={() => setQty((q) => Math.max(1, q - 1))}>
                   <RemoveIcon fontSize="small" />
                 </IconButton>
-                <Typography sx={{ minWidth: 24, textAlign: 'center', fontWeight: 700 }}>
+                <Typography sx={{ minWidth: 32, textAlign: 'center', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                   {qty}
                 </Typography>
                 <IconButton size="small" disabled={outOfStock}
@@ -237,7 +237,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
             fullWidth
           />
 
-          <Divider sx={{ borderStyle: 'dashed' }} />
+          <Divider sx={{ borderStyle: 'dashed', borderColor: H.inputBorder }} />
 
           <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <Box>
@@ -245,10 +245,12 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
                 Total
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                {isPiece ? 'Each' : tierOptions.find((w) => w.amount === amount)?.label} × {qty} @ {formatINR(unitPrice)}
+                <Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                  {isPiece ? 'Each' : tierOptions.find((w) => w.amount === amount)?.label} × {qty} @ {formatINR(unitPrice)}
+                </Box>
               </Typography>
             </Box>
-            <Typography variant="h6" fontWeight={700}>
+            <Typography sx={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700, fontSize: '1.4rem', fontVariantNumeric: 'tabular-nums' }}>
               {formatINR(lineTotal)}
             </Typography>
           </Box>
@@ -259,9 +261,10 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
             startIcon={<ShoppingCartIcon />}
             disabled={outOfStock}
             onClick={handleAdd}
-            sx={{ py: 1.1, fontWeight: 600 }}
+            fullWidth
+            sx={{ py: 1.3, fontSize: '1rem' }}
           >
-            {outOfStock ? 'Unavailable' : 'Add to Cart'}
+            {outOfStock ? 'Currently unavailable' : `Add to Cart · ${formatINR(lineTotal)}`}
           </Button>
         </Box>
       </Dialog>

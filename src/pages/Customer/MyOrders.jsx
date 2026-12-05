@@ -21,6 +21,7 @@ import OrderItemsEditLog from '../../components/OrderItemsEditLog';
 import EditOrderDialog from '../../components/EditOrderDialog';
 import TrackingStatus from '../../components/TrackingStatus';
 import ReviewOrderDialog from '../../components/ReviewOrderDialog';
+import { HERITAGE as H } from '../../theme';
 
 export default function MyOrders() {
   const { user, profile } = useAuthStore();
@@ -59,8 +60,16 @@ export default function MyOrders() {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>My orders</Typography>
-      {orders.length === 0 && <Typography color="text.secondary">No orders yet.</Typography>}
+      <Box sx={{ mb: { xs: 2.5, sm: 3.5 } }}>
+        <Typography variant="overline">Your account</Typography>
+        <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.7rem', sm: '2.2rem' } }}>My orders</Typography>
+      </Box>
+      {orders.length === 0 && (
+        <Box sx={{ textAlign: 'center', py: 7, px: 2, border: `1px dashed ${H.inputBorder}`, borderRadius: 2.5, bgcolor: H.cream }}>
+          <Typography variant="h6" component="p" sx={{ mb: 0.5 }}>No orders yet</Typography>
+          <Typography color="text.secondary">Your homemade treats will show up here once you place an order.</Typography>
+        </Box>
+      )}
       {orders.map((o) => {
         // packedWeightKg/packagingFee only exist on orders placed after
         // packaging tracking shipped -- older orders fall back to the raw
@@ -70,24 +79,31 @@ export default function MyOrders() {
         const packagingFee = o.packagingFee || 0;
         const baseShipping = +(Number(o.shippingFee || 0) - packagingFee).toFixed(2);
         return (
-        <Accordion key={o.id}>
-          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', width: '100%', flexWrap: 'wrap', rowGap: 0.5 }}>
-              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{formatIST(o.createdAt)}</Typography>
-              <Typography sx={{ flexGrow: 1 }}>
-                #{o.id.slice(0, 6)} — {o.storeName}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {packedKg.toFixed(2)} kg
-              </Typography>
-              <Typography>{formatINR(o.total)}</Typography>
+        <Accordion
+          key={o.id}
+          sx={{ mb: 1.5, borderRadius: '10px !important', '&:before': { display: 'none' }, '&.Mui-expanded': { borderColor: H.brass.main } }}
+        >
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: { xs: 1.75, sm: 2.5 }, py: 0.5 }}>
+            <Box sx={{ display: 'flex', gap: { xs: 1, sm: 2 }, alignItems: 'center', width: '100%', flexWrap: 'wrap', rowGap: 0.75 }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                  <Box component="span" sx={{ px: 1, py: 0.15, borderRadius: 1, bgcolor: H.sand, border: `1px solid ${H.hairline}`, fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.04em', fontVariantNumeric: 'tabular-nums' }}>
+                    #{o.id.slice(0, 6)}
+                  </Box>
+                  <Typography sx={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 600, fontSize: '1.05rem' }}>{o.storeName}</Typography>
+                </Box>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, fontVariantNumeric: 'tabular-nums' }}>
+                  {formatIST(o.createdAt)} · {packedKg.toFixed(2)} kg
+                </Typography>
+              </Box>
+              <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatINR(o.total)}</Typography>
               {orderWasEdited(o.originalItems, o.items) && (
                 <Chip size="small" label="Edited" color="warning" variant="outlined" />
               )}
               <OrderStatusChip status={o.status} />
             </Box>
           </AccordionSummary>
-          <AccordionDetails>
+          <AccordionDetails sx={{ px: { xs: 1.75, sm: 2.5 }, pb: 2.5, borderTop: `1px solid ${H.softRule}`, pt: 2 }}>
             <OrderItemsDiff order={o} />
             <OrderItemsEditLog orderId={o.id} />
             <Divider sx={{ my: 1 }} />
@@ -105,7 +121,7 @@ export default function MyOrders() {
             <Box sx={{ mt: 1 }}>
               <Chip size="small" label={`Payment: ${paymentLabel(o.paymentMethod)}`} />
             </Box>
-            <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+            <Box sx={{ display: 'flex', gap: 1, mt: 2, flexWrap: 'wrap' }}>
               {o.status === ORDER_STATUS.PLACED && (
                 <Button size="small" onClick={() => setEditing(o)}>
                   Edit order

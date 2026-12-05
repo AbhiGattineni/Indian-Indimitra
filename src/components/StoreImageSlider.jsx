@@ -1,104 +1,69 @@
-// Ported from Indimitra's StoreImageSlider: autoplaying banner with fade+slide
-// transition, hover-reveal arrows, dot indicators, and a bottom gradient
-// overlay carrying the store's address/description.
+// Editorial store hero at the top of a storefront. With banner images: an
+// autoplaying crossfade slider (slow zoom, glass arrows, pill dots) under a
+// bottom-left overlay with the store's name, address and description. With
+// none: a heritage banner card (terracotta + parchment, brass hairline
+// frame) so a new store never shows a grey placeholder.
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Box, IconButton, Paper, Typography } from '@mui/material';
+import { Box, IconButton, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
+import { HERITAGE as H } from '../theme';
 
-const AUTOPLAY_INTERVAL = 4000;
+const AUTOPLAY_INTERVAL = 5000;
+const SERIF = "'Playfair Display', Georgia, serif";
+const FALLBACK_DESC = 'Freshly prepared homemade delicacies, crafted in small batches with traditional recipes.';
 
-export default function StoreImageSlider({ images = [], storeAddress, storeDescription }) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
-  const [slideDirection, setSlideDirection] = useState('next');
-  const [isTransitioning, setIsTransitioning] = useState(false);
+const glassBtn = {
+  position: 'absolute', top: '50%', transform: 'translateY(-50%)', zIndex: 4,
+  width: 40, height: 40, color: '#fff', bgcolor: 'rgba(30, 21, 17, 0.32)',
+  border: '1px solid rgba(255, 253, 249, 0.35)', backdropFilter: 'blur(6px)',
+  display: { xs: 'none', sm: 'inline-flex' }, opacity: { sm: 1, md: 0 }, transition: 'opacity .25s, background-color .25s',
+  '&:hover': { bgcolor: 'rgba(30, 21, 17, 0.55)' },
+};
+
+export default function StoreImageSlider({ images = [], storeName, storeAddress, storeDescription }) {
+  const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
   const timerRef = useRef(null);
+  const count = images.length;
 
-  const hasImages = images.length > 0;
+  useEffect(() => { setIndex(0); }, [images.join('|')]);
 
-  const startAutoplay = useCallback(() => {
+  const restart = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
-    if (!hasImages || images.length <= 1) return;
-    timerRef.current = setInterval(() => {
-      setSlideDirection('next');
-      setIsTransitioning(true);
-      setTimeout(() => {
-        setCurrentIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
-        setIsTransitioning(false);
-      }, 300);
-    }, AUTOPLAY_INTERVAL);
-  }, [hasImages, images.length]);
+    if (count <= 1 || hovered) return;
+    timerRef.current = setInterval(() => setIndex((i) => (i + 1) % count), AUTOPLAY_INTERVAL);
+  }, [count, hovered]);
 
-  useEffect(() => {
-    if (!isHovered) startAutoplay();
-    else if (timerRef.current) clearInterval(timerRef.current);
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [isHovered, startAutoplay]);
+  useEffect(() => { restart(); return () => timerRef.current && clearInterval(timerRef.current); }, [restart]);
 
-  const navigate = (direction) => {
-    setSlideDirection(direction);
-    setIsTransitioning(true);
-    setTimeout(() => {
-      setCurrentIndex((prev) =>
-        direction === 'next'
-          ? prev === images.length - 1 ? 0 : prev + 1
-          : prev === 0 ? images.length - 1 : prev - 1
-      );
-      setIsTransitioning(false);
-    }, 300);
-    if (!isHovered) startAutoplay();
-  };
+  const go = (i) => { setIndex(((i % count) + count) % count); restart(); };
 
-  const handleDotClick = (index) => {
-    if (index === currentIndex) return;
-    setSlideDirection(index > currentIndex ? 'next' : 'prev');
-    setIsTransitioning(true);
-    setTimeout(() => {
-      setCurrentIndex(index);
-      setIsTransitioning(false);
-    }, 300);
-    if (!isHovered) startAutoplay();
-  };
-
-  const overlay = (
-    <Box
-      sx={{
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        zIndex: 3,
-        background: 'linear-gradient(to top, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.35) 60%, transparent 100%)',
-        px: { xs: 2, sm: 3 },
-        pb: { xs: 1.5, sm: 2 },
-        pt: { xs: 4, sm: 5 },
-      }}
-    >
+  const overlayText = (
+    <Box sx={{ position: 'relative', zIndex: 3, maxWidth: 680 }}>
+      <Typography variant="overline" sx={{ color: H.brassOnDark, display: 'block', mb: 0.75 }}>
+        Traditional home kitchen
+      </Typography>
+      {storeName && (
+        <Typography
+          component="h1"
+          sx={{ fontFamily: SERIF, fontWeight: 700, color: H.cream, lineHeight: 1.1, letterSpacing: '-0.015em', fontSize: { xs: '1.7rem', sm: '2.3rem', md: '2.8rem' }, textShadow: '0 2px 12px rgba(0,0,0,0.25)' }}
+        >
+          {storeName}
+        </Typography>
+      )}
       {storeAddress && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-          <LocationOnIcon sx={{ color: 'rgba(255,255,255,0.8)', fontSize: '0.9rem' }} />
-          <Typography
-            variant="body2"
-            sx={{ color: 'rgba(255,255,255,0.9)', fontSize: { xs: '0.8rem', sm: '0.88rem' }, textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
-          >
-            {storeAddress}
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
+          <LocationOnIcon sx={{ color: H.brassOnDark, fontSize: '1rem' }} />
+          <Typography sx={{ color: 'rgba(255, 253, 249, 0.9)', fontSize: { xs: '0.82rem', sm: '0.9rem' } }}>{storeAddress}</Typography>
         </Box>
       )}
       {storeDescription && (
         <Typography
-          variant="body2"
           sx={{
-            color: 'rgba(255,255,255,0.75)',
-            fontSize: { xs: '0.75rem', sm: '0.82rem' },
-            mt: 0.25,
-            textShadow: '0 1px 2px rgba(0,0,0,0.3)',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: { xs: 'normal', sm: 'nowrap' },
+            color: 'rgba(255, 253, 249, 0.82)', mt: 0.75, fontSize: { xs: '0.82rem', sm: '0.92rem' }, lineHeight: 1.55,
+            display: '-webkit-box', WebkitLineClamp: { xs: 2, sm: 3 }, WebkitBoxOrient: 'vertical', overflow: 'hidden',
           }}
         >
           {storeDescription}
@@ -107,127 +72,114 @@ export default function StoreImageSlider({ images = [], storeAddress, storeDescr
     </Box>
   );
 
-  if (!hasImages) {
+  // ---- No banner images: heritage banner card ----
+  if (count === 0) {
     return (
-      <Paper
-        elevation={2}
+      <Box
         sx={{
-          position: 'relative',
-          width: '100%',
-          height: { xs: 160, sm: 200, md: 220 },
-          mb: { xs: 2, sm: 3 },
-          borderRadius: 3,
-          overflow: 'hidden',
-          background: (t) => `linear-gradient(135deg, ${t.palette.grey[50]} 0%, ${t.palette.grey[300]} 100%)`,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
+          position: 'relative', overflow: 'hidden', borderRadius: 2.5, mb: { xs: 3, sm: 4 },
+          minHeight: { xs: 200, sm: 250, md: 280 }, display: 'flex', alignItems: 'center',
+          px: { xs: 3, sm: 6 }, py: { xs: 4, sm: 5 },
+          background: `radial-gradient(120% 140% at 85% 10%, ${H.terracotta.light} 0%, ${H.terracotta.main} 38%, ${H.terracotta.dark} 100%)`,
+          border: `1px solid ${H.terracotta.dark}`,
+          // fine linen weave
+          '&::before': {
+            content: '""', position: 'absolute', inset: 0, opacity: 0.08,
+            backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 4px)',
+          },
+          // antique brass inner frame
+          '&::after': {
+            content: '""', position: 'absolute', inset: { xs: 8, sm: 12 }, borderRadius: 1.5,
+            border: '1px solid rgba(226, 184, 107, 0.55)', pointerEvents: 'none',
+          },
         }}
       >
-        <StorefrontOutlinedIcon sx={{ fontSize: 40, color: 'rgba(0,0,0,0.2)', mb: 0.5 }} />
-        <Typography variant="body2" sx={{ color: 'rgba(0,0,0,0.35)' }}>
-          Offers &amp; promotions coming soon
-        </Typography>
-      </Paper>
+        <Box
+          aria-hidden
+          sx={{
+            position: 'absolute', right: { xs: -60, sm: -20 }, top: '50%', transform: 'translateY(-50%)',
+            width: { xs: 220, sm: 300 }, height: { xs: 220, sm: 300 }, borderRadius: '50%', opacity: 0.16,
+            border: '1px solid #E2B86B', boxShadow: 'inset 0 0 0 18px transparent, inset 0 0 0 19px #E2B86B, inset 0 0 0 42px transparent, inset 0 0 0 43px #E2B86B',
+          }}
+        />
+        <Box sx={{ position: 'relative', zIndex: 2, maxWidth: 680 }}>
+          <Typography variant="overline" sx={{ color: H.brass.light, display: 'block', mb: 1 }}>
+            ◆ Traditional home kitchen ◆
+          </Typography>
+          <Typography component="h1" sx={{ fontFamily: SERIF, fontWeight: 700, color: H.cream, lineHeight: 1.1, fontSize: { xs: '1.9rem', sm: '2.6rem', md: '3rem' } }}>
+            {storeName || 'Welcome to Indimitra'}
+          </Typography>
+          {storeAddress && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1.25 }}>
+              <LocationOnIcon sx={{ color: H.brass.light, fontSize: '1rem' }} />
+              <Typography sx={{ color: 'rgba(255, 253, 249, 0.88)', fontSize: '0.92rem' }}>{storeAddress}</Typography>
+            </Box>
+          )}
+          <Typography sx={{ color: 'rgba(255, 253, 249, 0.8)', mt: 1, fontSize: { xs: '0.88rem', sm: '0.98rem' }, lineHeight: 1.6 }}>
+            {storeDescription || FALLBACK_DESC}
+          </Typography>
+        </Box>
+      </Box>
     );
   }
 
+  // ---- Banner images: crossfade slider ----
   return (
-    <Paper
-      elevation={2}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+    <Box
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       sx={{
-        position: 'relative',
-        width: '100%',
-        height: { xs: 180, sm: 220, md: 260 },
-        mb: { xs: 2, sm: 3 },
-        borderRadius: 3,
-        overflow: 'hidden',
-        backgroundColor: 'rgba(0, 0, 0, 0.03)',
-        '&:hover .slider-arrow': { opacity: 1 },
+        position: 'relative', width: '100%', height: { xs: 220, sm: 300, md: 360 }, mb: { xs: 3, sm: 4 },
+        borderRadius: 2.5, overflow: 'hidden', border: `1px solid ${H.hairline}`, bgcolor: H.sand,
+        '&:hover .hero-arrow': { opacity: 1 },
       }}
     >
-      <Box sx={{ width: '100%', height: '100%', position: 'relative' }}>
-        <img
-          src={images[currentIndex]}
-          alt={`Store banner ${currentIndex + 1}`}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            transition: 'opacity 0.3s ease-in-out, transform 0.3s ease-in-out',
-            opacity: isTransitioning ? 0 : 1,
-            transform: isTransitioning
-              ? `translateX(${slideDirection === 'next' ? '30px' : '-30px'})`
-              : 'translateX(0)',
+      {images.map((src, i) => (
+        <Box
+          key={src + i}
+          component="img"
+          src={src}
+          alt={`${storeName || 'Store'} banner ${i + 1}`}
+          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          sx={{
+            position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
+            opacity: i === index ? 1 : 0, transform: i === index ? 'scale(1.04)' : 'scale(1)',
+            transition: 'opacity 0.9s ease, transform 6s ease-out',
           }}
-          onError={(e) => { e.target.style.display = 'none'; }}
         />
+      ))}
 
-        {overlay}
+      <Box
+        sx={{
+          position: 'absolute', inset: 0, zIndex: 2, display: 'flex', alignItems: 'flex-end',
+          px: { xs: 2.5, sm: 4 }, pb: { xs: 3.5, sm: 4.5 },
+          background: 'linear-gradient(to top, rgba(30,21,17,0.82) 0%, rgba(30,21,17,0.45) 45%, rgba(30,21,17,0.05) 80%)',
+        }}
+      >
+        {overlayText}
+      </Box>
 
-        {images.length > 1 && (
-          <>
-            <IconButton
-              className="slider-arrow"
-              onClick={() => navigate('prev')}
-              size="small"
-              sx={{
-                position: 'absolute', left: 4, top: '40%', transform: 'translateY(-50%)',
-                backgroundColor: 'rgba(255, 255, 255, 0.5)', opacity: 0,
-                transition: 'opacity 0.2s ease, background-color 0.2s ease',
-                '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.8)' },
-                zIndex: 4, p: 0.5,
-              }}
-            >
-              <ChevronLeftIcon fontSize="small" />
-            </IconButton>
-            <IconButton
-              className="slider-arrow"
-              onClick={() => navigate('next')}
-              size="small"
-              sx={{
-                position: 'absolute', right: 4, top: '40%', transform: 'translateY(-50%)',
-                backgroundColor: 'rgba(255, 255, 255, 0.5)', opacity: 0,
-                transition: 'opacity 0.2s ease, background-color 0.2s ease',
-                '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.8)' },
-                zIndex: 4, p: 0.5,
-              }}
-            >
-              <ChevronRightIcon fontSize="small" />
-            </IconButton>
-          </>
-        )}
-
-        {images.length > 1 && (
-          <Box
-            sx={{
-              position: 'absolute', bottom: { xs: 40, sm: 48 }, left: '50%',
-              transform: 'translateX(-50%)', display: 'flex', gap: 0.75, zIndex: 4,
-            }}
-          >
-            {images.map((_, index) => (
+      {count > 1 && (
+        <>
+          <IconButton className="hero-arrow" aria-label="Previous banner" onClick={() => go(index - 1)} sx={{ ...glassBtn, left: 12 }}>
+            <ChevronLeftIcon />
+          </IconButton>
+          <IconButton className="hero-arrow" aria-label="Next banner" onClick={() => go(index + 1)} sx={{ ...glassBtn, right: 12 }}>
+            <ChevronRightIcon />
+          </IconButton>
+          <Box sx={{ position: 'absolute', bottom: 14, right: { xs: '50%', sm: 24 }, transform: { xs: 'translateX(50%)', sm: 'none' }, display: 'flex', gap: 0.75, zIndex: 4 }}>
+            {images.map((_, i) => (
               <Box
-                key={index}
-                onClick={() => handleDotClick(index)}
+                key={i} role="button" aria-label={`Show banner ${i + 1}`} onClick={() => go(i)}
                 sx={{
-                  width: currentIndex === index ? 16 : 6,
-                  height: 6,
-                  borderRadius: 3,
-                  backgroundColor: currentIndex === index ? 'common.white' : 'rgba(255, 255, 255, 0.5)',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s ease',
-                  '&:hover': {
-                    backgroundColor: currentIndex === index ? 'common.white' : 'rgba(255, 255, 255, 0.75)',
-                  },
+                  width: i === index ? 22 : 7, height: 7, borderRadius: 4, cursor: 'pointer', transition: 'all .3s',
+                  bgcolor: i === index ? H.brassOnDark : 'rgba(255, 253, 249, 0.55)',
                 }}
               />
             ))}
           </Box>
-        )}
-      </Box>
-    </Paper>
+        </>
+      )}
+    </Box>
   );
 }

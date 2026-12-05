@@ -97,7 +97,7 @@ export default function ProductImageGallery({ images, alt, height = { xs: 260, s
       <Box
         {...swipe}
         onMouseEnter={() => setAutoplay(false)}
-        sx={{ position: 'relative', bgcolor: 'grey.100', borderRadius: rounded ? 2 : 0, overflow: 'hidden' }}
+        sx={{ position: 'relative', bgcolor: 'background.subtle', borderRadius: rounded ? 2 : 0, overflow: 'hidden' }}
       >
         <Box
           component="img"

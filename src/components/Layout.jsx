@@ -27,6 +27,10 @@ import { ROLES } from '../lib/constants';
 import { useCartSync } from '../hooks/useCartSync';
 import StoreSwitcherModal from './StoreSwitcherModal';
 import WhatsAppSupportButton from './WhatsAppSupportButton';
+import AnnouncementBar from './AnnouncementBar';
+import StorefrontHeader from './StorefrontHeader';
+import Footer from './Footer';
+import { isStaffPath } from '../lib/routes';
 
 export default function Layout({ children }) {
   const theme = useTheme();
@@ -70,6 +74,24 @@ export default function Layout({ children }) {
   ].filter(Boolean);
 
   const initial = (profile?.email || user?.email || '?').charAt(0).toUpperCase();
+
+  // Customer routes: heritage storefront chrome (announcement bar, header,
+  // footer). Staff routes (/admin, /fdm, /seller) fall through to the
+  // original header below, unchanged.
+  if (!isStaffPath(location.pathname)) {
+    return (
+      <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
+        <AnnouncementBar />
+        <StorefrontHeader />
+        <StoreSwitcherModal open={switcherOpen} onClose={closeSwitcher} mandatory={switcherMandatory} />
+        <Container maxWidth="lg" sx={{ flex: 1, pt: { xs: 2.5, sm: 4 }, pb: { xs: 2, sm: 4 }, px: { xs: 2, sm: 3 } }}>
+          {children}
+        </Container>
+        <Footer />
+        <WhatsAppSupportButton />
+      </Box>
+    );
+  }
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>

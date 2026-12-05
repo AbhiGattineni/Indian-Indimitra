@@ -42,18 +42,19 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
       maxWidth="xs" fullWidth
       PaperProps={{ sx: { borderRadius: 3 } }}
     >
-      <DialogTitle sx={{ pb: 0.5 }}>
-        Choose a business
+      <DialogTitle sx={{ pb: 0.5, pt: 3, pr: 6 }}>
+        <Typography variant="overline" component="div" sx={{ lineHeight: 1.4 }}>Home kitchens on Indimitra</Typography>
+        Choose a kitchen
         {!mandatory && (
-          <IconButton onClick={onClose} sx={{ position: 'absolute', right: 8, top: 8 }}>
+          <IconButton onClick={onClose} aria-label="Close" sx={{ position: 'absolute', right: 10, top: 10 }}>
             <CloseIcon fontSize="small" />
           </IconButton>
         )}
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          Pick a store to browse and order from.
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontFamily: 'inherit' }}>
+          Pick a storefront to browse and order its homemade delicacies.
         </Typography>
       </DialogTitle>
-      <DialogContent sx={{ pt: 2 }}>
+      <DialogContent sx={{ pt: '16px !important', pb: 3 }}>
         {visibleStores.length === 0 ? (
           <Typography color="text.secondary">No businesses available yet.</Typography>
         ) : (
@@ -67,25 +68,29 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
                   onClick={() => choose(s)}
                   sx={{
                     display: 'flex', alignItems: 'center', gap: 1.5, p: 1.75,
-                    border: '1.5px solid',
+                    border: '1px solid',
                     borderColor: active ? 'primary.main' : 'divider',
                     bgcolor: active ? (t) => t.palette.custom.primarySoft : 'background.paper',
                     borderRadius: 2, cursor: 'pointer',
-                    transition: 'border-color .12s, background-color .12s',
-                    '&:hover': { borderColor: 'primary.light', bgcolor: 'action.hover' },
+                    transition: 'border-color .2s, background-color .2s, box-shadow .2s',
+                    '&:hover': { borderColor: 'secondary.main', boxShadow: (t) => (t.palette.custom.primaryGlowHover !== 'none' ? '0 6px 18px rgba(35, 25, 21, 0.06)' : 'none') },
+                    '&:focus-visible': { outline: '2px solid', outlineColor: 'secondary.main', outlineOffset: 2 },
                   }}
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(s); } }}
                 >
                   <Box sx={{
-                    width: 40, height: 40, borderRadius: 1.5, flexShrink: 0,
+                    width: 42, height: 42, borderRadius: '50%', flexShrink: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    bgcolor: active ? 'primary.main' : 'grey.100',
-                    color: active ? 'primary.contrastText' : 'text.secondary',
+                    bgcolor: active ? 'primary.main' : 'background.subtle',
+                    color: active ? 'primary.contrastText' : 'primary.main',
+                    border: '1px solid', borderColor: active ? 'primary.main' : 'divider',
                   }}>
                     <StorefrontIcon fontSize="small" />
                   </Box>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                      <Typography fontWeight={600} noWrap>{s.name}</Typography>
+                      <Typography noWrap sx={{ fontWeight: 600, fontSize: '1.02rem' }}>{s.name}</Typography>
                       {s.internal && (
                         <Chip label="Testing" size="small" color="warning" variant="outlined" sx={{ height: 18, fontSize: '0.65rem' }} />
                       )}
@@ -98,7 +103,7 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
                   </Box>
                   {active
                     ? <CheckCircleIcon color="primary" fontSize="small" />
-                    : <Chip label="Shop" size="small" variant="outlined" />}
+                    : <Chip label="Visit" size="small" variant="outlined" color="primary" sx={{ fontWeight: 700 }} />}
                 </Box>
               );
             })}

@@ -7,6 +7,7 @@ import GoogleIcon from '@mui/icons-material/Google';
 import { signInWithGoogle, signInWithEmail, registerWithEmail, resetPassword } from '../../firebase/auth';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ROLES } from '../../lib/constants';
+import { HERITAGE as H } from '../../theme';
 
 // Firebase (with email-enumeration protection on, the project default) folds
 // "wrong password" and "no such account" into one auth/invalid-credential
@@ -118,27 +119,35 @@ export default function SignIn() {
   };
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
-      <Paper sx={{ p: 4, width: 400, maxWidth: '100%' }}>
-        <Typography variant="h5" gutterBottom>
-          Welcome
+    <Box sx={{ display: 'flex', justifyContent: 'center', mt: { xs: 1, sm: 4 }, mb: 2 }}>
+      <Paper
+        variant="outlined"
+        sx={{
+          p: { xs: 3, sm: 4.5 }, width: 440, maxWidth: '100%', bgcolor: H.cream, position: 'relative', overflow: 'hidden',
+          '&::before': { content: '""', position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: `linear-gradient(90deg, ${H.terracotta.main}, ${H.brass.main}, ${H.terracotta.main})` },
+        }}
+      >
+        <Typography variant="overline" component="div" sx={{ textAlign: 'center' }}>Homemade with care</Typography>
+        <Typography variant="h4" component="h1" sx={{ textAlign: 'center', fontSize: { xs: '1.7rem', sm: '2rem' }, mb: 0.75 }}>
+          Welcome to Indimitra
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3, textAlign: 'center' }}>
           New here or returning — Google sign-in works either way.
         </Typography>
 
         <Button
           fullWidth
           variant="outlined"
-          startIcon={<GoogleIcon />}
+          startIcon={<GoogleIcon sx={{ color: '#4285F4' }} />}
           onClick={handleGoogle}
           disabled={busy}
-          sx={{ mb: 2 }}
+          size="large"
+          sx={{ mb: 2, bgcolor: H.cream, borderColor: H.inputBorder, color: H.ink, '&:hover': { borderColor: H.brass.main, bgcolor: H.sand } }}
         >
           Continue with Google
         </Button>
 
-        <Divider sx={{ my: 2 }}>or use email</Divider>
+        <Divider sx={{ my: 2.5, color: 'text.secondary', fontSize: '0.8rem', '&::before, &::after': { borderColor: H.hairline } }}>or use email</Divider>
 
         <Tabs value={tab} onChange={(_, v) => switchTab(v)} variant="fullWidth" sx={{ mb: 2 }}>
           <Tab label="Sign in" />
@@ -193,7 +202,7 @@ export default function SignIn() {
               )}
             </Alert>
           )}
-          <Button variant="contained" type="submit" disabled={busy}>
+          <Button variant="contained" type="submit" disabled={busy} size="large" fullWidth>
             {tab === 0 ? 'Sign in' : 'Create account'}
           </Button>
         </Stack>

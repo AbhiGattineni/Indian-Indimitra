@@ -2,9 +2,15 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import {
-  Box, Grid, Typography, Button, Paper, Chip, CircularProgress, Snackbar, Alert,
+  Box, Grid, Typography, Button, Chip, Snackbar, Alert, Skeleton, Link as MuiLink, Divider,
 } from '@mui/material';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import StorefrontIcon from '@mui/icons-material/Storefront';
+import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
+import { Link } from 'react-router-dom';
+import { storePath } from '../../lib/storeLinks';
+import { HERITAGE as H } from '../../theme';
 import { db } from '../../firebase/config';
 import { getStore } from '../../firebase/db';
 import { useCartStore } from '../../store/useCartStore';
@@ -38,62 +44,95 @@ export default function ProductPage() {
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
-        <CircularProgress />
+      <Grid container spacing={{ xs: 3, md: 6 }}>
+        <Grid item xs={12} md={6}><Skeleton variant="rounded" sx={{ width: '100%', height: { xs: 300, md: 460 } }} /></Grid>
+        <Grid item xs={12} md={6}>
+          <Skeleton width="30%" /><Skeleton width="80%" height={48} /><Skeleton width="40%" height={36} /><Skeleton height={120} />
+        </Grid>
+      </Grid>
+    );
+  }
+  if (!product) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 8, border: `1px dashed ${H.inputBorder}`, borderRadius: 2.5, bgcolor: H.cream }}>
+        <Typography variant="h5" component="h1" sx={{ mb: 1 }}>Product not found</Typography>
+        <Typography color="text.secondary" sx={{ mb: 2.5 }}>It may have been removed or the link is incorrect.</Typography>
+        <Button variant="contained" component={Link} to="/">Browse delicacies</Button>
       </Box>
     );
   }
-  if (!product) return <Typography>Product not found.</Typography>;
 
   const handleConfirm = ({ grams, qty, instructions }) => {
     addItem(product.storeId, store?.name || '', product, grams, qty, instructions);
     setToast(true);
   };
+  const soldOut = !product.quantity;
 
   return (
     <Box>
-      <Grid container spacing={4}>
-        <Grid item xs={12} md={5}>
-          <ProductImageGallery
-            images={productImages(product).length ? productImages(product) : [placeholderImage(product.name)]}
-            alt={product.name}
-            height={{ xs: 300, md: 420 }}
-            rounded
-          />
+      <MuiLink
+        component={Link} to={store ? storePath(store) : '/'} underline="none"
+        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, color: H.umber, fontWeight: 600, fontSize: '0.9rem', mb: { xs: 2, sm: 3 }, '&:hover': { color: H.terracotta.main } }}
+      >
+        <ArrowBackIcon sx={{ fontSize: 18 }} /> Back to {store?.name || 'store'}
+      </MuiLink>
+
+      <Grid container spacing={{ xs: 3, md: 6 }}>
+        <Grid item xs={12} md={6}>
+          <Box sx={{ border: `1px solid ${H.hairline}`, borderRadius: 2.5, overflow: 'hidden', bgcolor: H.sand }}>
+            <ProductImageGallery
+              images={productImages(product).length ? productImages(product) : [placeholderImage(product.name)]}
+              alt={product.name}
+              height={{ xs: 300, md: 460 }}
+            />
+          </Box>
         </Grid>
-        <Grid item xs={12} md={7}>
-          <Typography variant="h4" gutterBottom>
+        <Grid item xs={12} md={6}>
+          {store && (
+            <Chip
+              icon={<StorefrontIcon sx={{ fontSize: '16px !important' }} />}
+              label={`Crafted by ${store.name}`} size="small" color="secondary" sx={{ mb: 1.5 }}
+            />
+          )}
+          <Typography variant="h3" component="h1" sx={{ fontSize: { xs: '1.9rem', md: '2.5rem' }, mb: 1.5 }}>
             {product.name}
           </Typography>
-          {store && <Chip label={`Sold by ${store.name}`} size="small" sx={{ mb: 2 }} />}
-          <Typography variant="h5" color="primary" gutterBottom>
-            {formatINR(customerPrice(product))}{' '}
-            <Typography component="span" color="text.secondary">
-              / {product.unit}
+          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 2 }}>
+            <Typography sx={{ color: H.terracotta.main, fontWeight: 700, fontSize: { xs: '1.6rem', md: '1.9rem' }, fontVariantNumeric: 'tabular-nums' }}>
+              {formatINR(customerPrice(product))}
             </Typography>
-          </Typography>
+            <Typography color="text.secondary">per {product.unit}</Typography>
+          </Box>
+          {soldOut
+            ? <Chip label="Sold out" size="small" />
+            : <Chip label={`In stock · ${product.quantity} ${product.unit}`} size="small" color="success" />}
           {product.warning && (
             <Alert severity="error" icon={<WarningAmberIcon fontSize="small" />} sx={{ mt: 2 }}>
               {product.warning}
             </Alert>
           )}
-          <Typography sx={{ my: 2 }}>{product.description}</Typography>
-          <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              In stock: {product.quantity} {product.unit}
-            </Typography>
-          </Paper>
-          <Button
-            variant="contained"
-            size="large"
-            onClick={() => setDialogOpen(true)}
-            disabled={!product.quantity}
-          >
-            Add to cart
-          </Button>
-          <Button sx={{ ml: 2 }} onClick={() => navigate('/cart')}>
-            Go to cart
-          </Button>
+          {product.description && (
+            <Typography color="text.secondary" sx={{ my: 2.5, lineHeight: 1.7 }}>{product.description}</Typography>
+          )}
+          <Divider sx={{ my: 2.5 }} />
+          <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+            <Button
+              variant="contained" size="large" onClick={() => setDialogOpen(true)} disabled={soldOut}
+              startIcon={<ShoppingBagOutlinedIcon />} sx={{ flex: { xs: '1 1 100%', sm: '0 0 auto' } }}
+            >
+              {soldOut ? 'Currently unavailable' : 'Add to cart'}
+            </Button>
+            <Button variant="outlined" color="primary" size="large" onClick={() => navigate('/cart')} sx={{ flex: { xs: '1 1 100%', sm: '0 0 auto' } }}>
+              Go to cart
+            </Button>
+          </Box>
+          <Box sx={{ mt: 3, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
+            {['Homemade, small batch', 'Packed to order', 'India & USA delivery'].map((t) => (
+              <Box key={t} sx={{ textAlign: 'center', p: 1.25, border: `1px solid ${H.hairline}`, borderRadius: 1.5, bgcolor: H.cream, fontSize: '0.78rem', fontWeight: 600, color: H.umber }}>
+                {t}
+              </Box>
+            ))}
+          </Box>
         </Grid>
       </Grid>
       <AddToCartDialog
