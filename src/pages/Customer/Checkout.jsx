@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import { useCartStore } from '../../store/useCartStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { resendVerificationEmail, refreshEmailVerified } from '../../firebase/auth';
 import ShippingRateDialog from '../../components/ShippingRateDialog';
 import AddressAutocomplete from '../../components/AddressAutocomplete';
 import InfoTip from '../../components/InfoTip';
@@ -18,6 +19,7 @@ import {
   cartSubtotal, cartWeightKg, lineTotal, sellerSubtotal, shippingFee, taxAmount, commissionAmount, formatINR,
 } from '../../lib/calculations';
 import { PAYMENT_METHOD } from '../../lib/constants';
+import { HERITAGE as H } from '../../theme';
 import {
   SHIPPING_COUNTRIES, isDomestic, internationalShipping, countryName, packedWeightKg,
   SERVICE_TIERS,
@@ -35,6 +37,19 @@ export default function Checkout() {
   const navigate = useNavigate();
   const { items, storeId, storeName, clear } = useCartStore();
   const { user } = useAuthStore();
+  // Orders need a verified email (enforced in firestore.rules). Google
+  // sign-ins are already verified; email/password accounts verify via link.
+  const [emailVerified, setEmailVerified] = useState(!!user?.emailVerified);
+  const [verifyMsg, setVerifyMsg] = useState('');
+  useEffect(() => { setEmailVerified(!!user?.emailVerified); }, [user?.uid, user?.emailVerified]);
+  const resendVerify = async () => {
+    try { await resendVerificationEmail(); setVerifyMsg(`Sent. Check ${user?.email} (and spam), click the link, then tap "I've verified".`); } catch (e) { setVerifyMsg(e.code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes.' : 'Could not send. Try again.'); }
+  };
+  const checkVerified = async () => {
+    const ok = await refreshEmailVerified();
+    setEmailVerified(ok);
+    setVerifyMsg(ok ? '' : "Not verified yet. Click the link in the email first, then try again.");
+  };
   const [store, setStore] = useState(null);
   const [config, setConfig] = useState(null);
   const [shippingRates, setShippingRates] = useState(null);
@@ -190,14 +205,14 @@ export default function Checkout() {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>
-        Checkout
-      </Typography>
-      <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
-        <Paper sx={{ p: 3, flex: 1, minWidth: 300 }}>
-          <Typography variant="h6" gutterBottom>
-            Delivery address
-          </Typography>
+      <Box sx={{ mb: { xs: 2.5, sm: 3.5 } }}>
+        <Typography variant="overline">Secure checkout</Typography>
+        <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.7rem', sm: '2.2rem' } }}>Checkout</Typography>
+        {storeName && <Typography color="text.secondary" sx={{ mt: 0.5 }}>Ordering from {storeName}</Typography>}
+      </Box>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: { xs: 2.5, md: 4 }, alignItems: { md: 'flex-start' } }}>
+        <Paper variant="outlined" sx={{ p: { xs: 2.25, sm: 3.5 }, flex: 1, minWidth: 0, bgcolor: H.cream }}>
+          <SectionHeading n={1}>Delivery destination &amp; address</SectionHeading>
           <Stack spacing={2}>
             <TextField
               select
@@ -282,6 +297,9 @@ export default function Checkout() {
               onChange={(e) => setAddr({ ...addr, city: e.target.value })} fullWidth />
             <TextField label={intl ? 'ZIP / Postal code' : 'Pincode'} value={addr.pincode}
               onChange={(e) => setAddr({ ...addr, pincode: e.target.value })} fullWidth />
+            <Box sx={{ pt: 1.5 }}>
+              <SectionHeading n={2}>Contact &amp; WhatsApp coordination</SectionHeading>
+            </Box>
             <Box sx={{ display: 'flex', gap: 1 }}>
               <TextField
                 select
@@ -361,10 +379,17 @@ export default function Checkout() {
           </Stack>
         </Paper>
 
-        <Paper sx={{ p: 3, width: 320, maxWidth: '100%' }}>
-          <Typography variant="h6" gutterBottom>
+        <Paper
+          variant="outlined"
+          sx={{ p: { xs: 2.25, sm: 3 }, width: { xs: '100%', md: 360 }, flexShrink: 0, bgcolor: H.cream, position: { md: 'sticky' }, top: 92 }}
+        >
+          <Typography variant="h6" component="h2" sx={{ fontSize: '1.3rem' }}>
             Order summary
           </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, fontVariantNumeric: 'tabular-nums' }}>
+            {items.reduce((n, i) => n + i.qty, 0)} items · {totalKg.toFixed(2)} kg
+          </Typography>
+          <Divider sx={{ mb: 1, borderStyle: 'dashed', borderColor: H.inputBorder }} />
           <Row label="Subtotal" value={formatINR(totals.subtotal)} />
           <Row
             label={intl ? `Shipping to ${countryName(country)} (${tierLabel}) — ${totalKg.toFixed(2)} kg` : 'Shipping'}
@@ -394,17 +419,27 @@ export default function Checkout() {
             value={formatINR(totals.tax)}
             info={`${((Number(config?.taxRate) || 0) * 100).toFixed(0)}% of the subtotal.`}
           />
-          <Divider sx={{ my: 1 }} />
+          <Divider sx={{ my: 1.25, borderStyle: 'dashed', borderColor: H.inputBorder }} />
           <Row label="Total" value={formatINR(totals.total)} bold />
           <Box sx={{ mt: 2 }}>
-            <Chip color="secondary" label="Payment: Cash payment" />
+            <Chip color="secondary" label="Payment: Cash / coordinated payment" />
           </Box>
           {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+          {!emailVerified && (
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              Please verify your email ({user?.email}) to place your order. We sent you a link when you signed up.
+              <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
+                <Button size="small" variant="outlined" onClick={resendVerify}>Resend email</Button>
+                <Button size="small" variant="contained" onClick={checkVerified}>I've verified</Button>
+              </Box>
+              {verifyMsg && <Box sx={{ mt: 1 }}>{verifyMsg}</Box>}
+            </Alert>
+          )}
           <Button
-            fullWidth variant="contained" size="large" sx={{ mt: 2 }}
-            onClick={placeOrder} disabled={placing}
+            fullWidth variant="contained" size="large" sx={{ mt: 2.5, py: 1.4, fontSize: '1rem' }}
+            onClick={placeOrder} disabled={placing || !emailVerified}
           >
-            Place order
+            {placing ? 'Placing order…' : `Place order · ${formatINR(totals.total)}`}
           </Button>
         </Paper>
       </Box>
@@ -424,12 +459,36 @@ export default function Checkout() {
 
 function Row({ label, value, bold, info }) {
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center' }}>
-        <Typography fontWeight={bold ? 700 : 400}>{label}</Typography>
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: bold ? 'baseline' : 'center', gap: 2, py: 0.6 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+        <Typography fontWeight={bold ? 700 : 400} color={bold ? 'text.primary' : 'text.secondary'} sx={{ fontSize: bold ? '1rem' : '0.92rem' }}>{label}</Typography>
         {info && <InfoTip title={info} />}
       </Box>
-      <Typography fontWeight={bold ? 700 : 400}>{value}</Typography>
+      <Typography
+        sx={{
+          fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', fontWeight: bold ? 700 : 600,
+          ...(bold ? { fontFamily: "'Playfair Display', Georgia, serif", fontSize: '1.45rem' } : { fontSize: '0.95rem' }),
+        }}
+      >
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+// Numbered heritage sub-heading for the checkout form sections.
+function SectionHeading({ n, children }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 2 }}>
+      <Box
+        sx={{
+          width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          bgcolor: H.terracotta.main, color: H.cream, fontWeight: 700, fontSize: '0.85rem', boxShadow: `0 0 0 3px ${H.sand}`,
+        }}
+      >
+        {n}
+      </Box>
+      <Typography variant="h6" component="h2" sx={{ fontSize: { xs: '1.1rem', sm: '1.25rem' } }}>{children}</Typography>
     </Box>
   );
 }

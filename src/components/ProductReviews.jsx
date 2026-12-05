@@ -25,11 +25,14 @@ export default function ProductReviews({ productId }) {
   const { avg, count } = aggregateRatings(reviews);
 
   return (
-    <Box sx={{ mt: 1 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+    <Box sx={{ mt: 1, p: 1.75, border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+      <Typography sx={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 600, fontSize: '1.05rem', mb: 0.5 }}>
+        Customer reviews
+      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25 }}>
         <Rating value={avg} precision={0.1} readOnly size="small" />
-        <Typography variant="body2" color="text.secondary">
-          {avg.toFixed(1)} ({count} review{count === 1 ? '' : 's'})
+        <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+          {avg.toFixed(1)} · {count} review{count === 1 ? '' : 's'}
         </Typography>
       </Box>
       {sorted.map((r, i) => (

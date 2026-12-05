@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  Grid, Card, CardMedia, CardContent, CardActionArea, Typography, Box, TextField,
-  MenuItem, CircularProgress, Rating, Checkbox, ListItemText, Alert,
+  Grid, Card, CardContent, CardActionArea, Typography, Box, TextField, Rating, Alert,
+  Skeleton, InputAdornment, IconButton, Button,
 } from '@mui/material';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
+import SearchIcon from '@mui/icons-material/Search';
+import CloseIcon from '@mui/icons-material/Close';
+import AddIcon from '@mui/icons-material/Add';
+import { HERITAGE as H } from '../../theme';
 import { listCategoriesByStore, listProductsByStore, listReviewsByStore } from '../../firebase/db';
 import { formatINR, customerPrice } from '../../lib/calculations';
 import { placeholderImage } from '../../lib/placeholder';
@@ -104,6 +108,16 @@ export default function Browse() {
     return matchName && matchCat;
   });
 
+  const categoryName = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+  const filtersActive = !!search || selectedCategories.length > 0;
+  const toggleCategory = (id) => setSelectedCategories((cur) => (
+    cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+  ));
+  const clearFilters = () => { setSearch(''); setSelectedCategories([]); };
+  const sectionTitle = selectedCategories.length === 1
+    ? (categoryName[selectedCategories[0]] || 'Our Curated Delicacies')
+    : 'Our Curated Delicacies';
+
   return (
     <Box>
       {linkNotFound && (
@@ -111,127 +125,128 @@ export default function Browse() {
           That store link isn't available. Pick a store to continue.
         </Alert>
       )}
-      {!loading && (
+      {(!loading || store) && (
         <StoreImageSlider
           images={store?.images || []}
+          storeName={store?.name}
           storeAddress={store?.pickupAddress}
           storeDescription={store?.description}
         />
       )}
 
-      <Typography variant="h5" gutterBottom>
-        Browse products
-      </Typography>
+      {/* Section header */}
+      <Box sx={{ textAlign: { xs: 'left', sm: 'center' }, mb: { xs: 2.5, sm: 3.5 } }}>
+        <Typography variant="overline">Fresh from the kitchen</Typography>
+        <Typography variant="h4" component="h2" sx={{ fontSize: { xs: '1.7rem', sm: '2.2rem' }, mt: 0.25 }}>
+          {sectionTitle}
+        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', sm: 'center' }, gap: 1, mt: 1.25 }}>
+          <Box sx={{ width: 36, height: '1px', bgcolor: H.brass.main }} />
+          <Box component="span" sx={{ color: H.brass.main, fontSize: '0.55rem' }}>◆</Box>
+          <Box sx={{ width: 36, height: '1px', bgcolor: H.brass.main }} />
+        </Box>
+        {!loading && store && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontVariantNumeric: 'tabular-nums' }}>
+            Showing {filtered.length} {filtered.length === 1 ? 'delicacy' : 'delicacies'}
+          </Typography>
+        )}
+      </Box>
 
-      <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap' }}>
+      {/* Search + category pills */}
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 1.5, alignItems: { md: 'center' }, mb: { xs: 2.5, sm: 3.5 } }}>
         <TextField
-          label="Search"
           size="small"
+          placeholder="Search sweets, snacks, pickles..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          sx={{ minWidth: 220 }}
+          sx={{ width: { xs: '100%', md: 320 }, flexShrink: 0 }}
+          InputProps={{
+            startAdornment: <InputAdornment position="start"><SearchIcon sx={{ color: H.umber }} fontSize="small" /></InputAdornment>,
+            endAdornment: search ? (
+              <InputAdornment position="end">
+                <IconButton size="small" aria-label="Clear search" onClick={() => setSearch('')}><CloseIcon fontSize="small" /></IconButton>
+              </InputAdornment>
+            ) : null,
+          }}
         />
-        <TextField
-          select
-          label="Category"
-          size="small"
-          value={selectedCategories}
-          onChange={(e) => {
-            // "All categories" is sent as the '' entry: it clears the selection.
-            const v = e.target.value;
-            setSelectedCategories(v.includes('') ? [] : v);
-          }}
-          SelectProps={{
-            multiple: true,
-            displayEmpty: true,
-            renderValue: (ids) => {
-              if (ids.length === 0) return 'All categories';
-              if (ids.length === 1) return categories.find((c) => c.id === ids[0])?.name || '1 category';
-              return `${ids.length} categories`;
-            },
-            MenuProps: { PaperProps: { sx: { maxHeight: 360 } } },
-          }}
-          InputLabelProps={{ shrink: true }}
-          sx={{ minWidth: 200 }}
-        >
-          <MenuItem value="" divider>
-            <Checkbox size="small" checked={selectedCategories.length === 0} />
-            <ListItemText primary="All categories" />
-          </MenuItem>
-          {categories.map((c) => (
-            <MenuItem key={c.id} value={c.id}>
-              <Checkbox size="small" checked={selectedCategories.includes(c.id)} />
-              <ListItemText primary={c.name} />
-            </MenuItem>
-          ))}
-        </TextField>
+        {categories.length > 0 && (
+          <Box
+            role="group" aria-label="Filter by category"
+            sx={{
+              display: 'flex', gap: 1, overflowX: 'auto', pb: 0.5, minWidth: 0,
+              scrollbarWidth: 'thin', '&::-webkit-scrollbar': { height: 4 },
+              '&::-webkit-scrollbar-thumb': { bgcolor: H.hairline, borderRadius: 2 },
+            }}
+          >
+            {[{ id: '', name: 'All Delicacies' }, ...categories].map((c) => {
+              const active = c.id === '' ? selectedCategories.length === 0 : selectedCategories.includes(c.id);
+              return (
+                <Box
+                  key={c.id || 'all'}
+                  component="button"
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => (c.id === '' ? setSelectedCategories([]) : toggleCategory(c.id))}
+                  sx={{
+                    flexShrink: 0, cursor: 'pointer', font: 'inherit', fontSize: '0.86rem', fontWeight: 600,
+                    px: 2, py: 0.85, borderRadius: 9999, whiteSpace: 'nowrap',
+                    border: '1px solid', transition: 'all .2s ease',
+                    borderColor: active ? H.terracotta.main : H.inputBorder,
+                    bgcolor: active ? H.terracotta.main : H.cream,
+                    color: active ? H.cream : H.ink,
+                    '&:hover': { borderColor: active ? H.terracotta.dark : H.brass.main, bgcolor: active ? H.terracotta.dark : H.cream },
+                    '&:focus-visible': { outline: `2px solid ${H.brass.main}`, outlineOffset: 2 },
+                  }}
+                >
+                  {c.name}
+                </Box>
+              );
+            })}
+          </Box>
+        )}
       </Box>
 
       {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}>
-          <CircularProgress />
-        </Box>
+        <Grid container spacing={{ xs: 1.5, sm: 2.5, md: 3 }}>
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Grid item xs={6} sm={4} md={3} key={i}>
+              <Card>
+                <Skeleton variant="rectangular" sx={{ width: '100%', aspectRatio: '4 / 3', height: 'auto' }} />
+                <CardContent>
+                  <Skeleton width="40%" height={14} />
+                  <Skeleton width="90%" height={22} />
+                  <Skeleton width="60%" height={22} />
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1.5 }}>
+                    <Skeleton width="35%" height={28} /><Skeleton variant="rounded" width={60} height={30} />
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
       ) : filtered.length === 0 ? (
-        <Typography color="text.secondary">No products found.</Typography>
+        <Box sx={{ textAlign: 'center', py: { xs: 6, sm: 8 }, px: 2, border: `1px dashed ${H.inputBorder}`, borderRadius: 2.5, bgcolor: H.cream }}>
+          <Typography variant="h6" component="p" sx={{ mb: 1 }}>
+            {store ? 'No delicacies found' : 'Choose a kitchen to start'}
+          </Typography>
+          <Typography color="text.secondary" sx={{ mb: filtersActive ? 2.5 : 0 }}>
+            {store
+              ? (filtersActive ? 'Nothing matches your search or filters.' : 'This kitchen has no products listed yet — check back soon.')
+              : 'Pick a home kitchen to see its sweets, snacks and pickles.'}
+          </Typography>
+          {filtersActive && <Button variant="outlined" color="primary" onClick={clearFilters}>Clear filters</Button>}
+          {!store && <Button variant="contained" onClick={() => openSwitcher(false)} sx={{ mt: 2 }}>Choose a kitchen</Button>}
+        </Box>
       ) : (
-        <Grid container spacing={2}>
+        <Grid container spacing={{ xs: 1.5, sm: 2.5, md: 3 }}>
           {filtered.map((p) => (
             <Grid item xs={6} sm={4} md={3} key={p.id}>
-              <Card>
-                <CardActionArea onClick={() => setSelectedProduct(p)}>
-                  <Box sx={{ position: 'relative' }}>
-                    <CardMedia
-                      component="img"
-                      image={p.imageUrl || placeholderImage(p.name)}
-                      alt={p.name}
-                      sx={{
-                        width: '100%',
-                        aspectRatio: '4 / 3',
-                        objectFit: 'cover',
-                        display: 'block',
-                      }}
-                    />
-                    {productImages(p).length > 1 && (
-                      <Box
-                        sx={{
-                          position: 'absolute', bottom: 6, right: 6, display: 'flex', alignItems: 'center', gap: 0.5,
-                          px: 0.75, py: 0.25, borderRadius: 2, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff',
-                        }}
-                      >
-                        <PhotoLibraryIcon sx={{ fontSize: 14 }} />
-                        <Typography variant="caption" sx={{ lineHeight: 1 }}>{productImages(p).length}</Typography>
-                      </Box>
-                    )}
-                  </Box>
-                  <CardContent>
-                    <Typography noWrap fontWeight={600}>
-                      {p.name}
-                    </Typography>
-                    <Typography color="primary" fontWeight={700}>
-                      {formatINR(customerPrice(p))}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {p.unit}
-                    </Typography>
-                    {ratings[p.id] && (
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-                        <Rating value={ratings[p.id].avg} precision={0.1} readOnly size="small" />
-                        <Typography variant="caption" color="text.secondary">
-                          ({ratings[p.id].count})
-                        </Typography>
-                      </Box>
-                    )}
-                    {p.warning && (
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
-                        <WarningAmberIcon color="error" sx={{ fontSize: 15 }} />
-                        <Typography variant="caption" color="error.main" fontWeight={600}>
-                          {p.warning}
-                        </Typography>
-                      </Box>
-                    )}
-                  </CardContent>
-                </CardActionArea>
-              </Card>
+              <ProductCard
+                product={p}
+                categoryName={categoryName[p.categoryId]}
+                rating={ratings[p.id]}
+                onOpen={() => setSelectedProduct(p)}
+              />
             </Grid>
           ))}
         </Grid>
@@ -245,5 +260,112 @@ export default function Browse() {
         onClose={() => setSelectedProduct(null)}
       />
     </Box>
+  );
+}
+
+// Boutique product card: framed photo on a sand mat (gentle zoom on hover),
+// category caption, 2-line serif title, brass rating, warning note, and a
+// price + "Add" row pinned to the bottom so every card in a row lines up.
+function ProductCard({ product: p, categoryName, rating, onOpen }) {
+  const photos = productImages(p).length;
+  const soldOut = !p.quantity;
+  return (
+    <Card
+      sx={{
+        height: '100%', display: 'flex', flexDirection: 'column',
+        '&:hover': { borderColor: H.brass.main, boxShadow: H.cardHoverShadow, transform: 'translateY(-2px)' },
+        '&:hover .pc-img': { transform: 'scale(1.04)' },
+        '&:hover .pc-add': { bgcolor: H.terracotta.main, color: H.cream, borderColor: H.terracotta.main },
+      }}
+    >
+      <CardActionArea onClick={onOpen} sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+        <Box sx={{ position: 'relative', aspectRatio: '4 / 3', bgcolor: H.sand, overflow: 'hidden' }}>
+          <Box
+            component="img"
+            className="pc-img"
+            src={p.imageUrl || placeholderImage(p.name)}
+            alt={p.name}
+            loading="lazy"
+            sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)', opacity: soldOut ? 0.6 : 1 }}
+          />
+          <Box sx={{ position: 'absolute', top: 8, left: 8, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+            {soldOut && (
+              <Box sx={{ px: 1, py: 0.25, borderRadius: 1, bgcolor: H.cream, border: `1px solid ${H.hairline}`, fontSize: '0.7rem', fontWeight: 700, color: H.umber, letterSpacing: '0.04em' }}>
+                SOLD OUT
+              </Box>
+            )}
+          </Box>
+          {photos > 1 && (
+            <Box
+              sx={{
+                position: 'absolute', bottom: 8, right: 8, display: 'flex', alignItems: 'center', gap: 0.5,
+                px: 0.9, py: 0.3, borderRadius: 9999, bgcolor: 'rgba(30, 21, 17, 0.72)', color: H.cream,
+              }}
+            >
+              <PhotoLibraryIcon sx={{ fontSize: 13 }} />
+              <Typography variant="caption" sx={{ lineHeight: 1, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{photos}</Typography>
+            </Box>
+          )}
+        </Box>
+
+        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: 0 } }}>
+          {categoryName && (
+            <Typography sx={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: H.brass.dark, mb: 0.5 }} noWrap>
+              {categoryName}
+            </Typography>
+          )}
+          <Typography
+            component="h3"
+            sx={{
+              fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 600, fontSize: { xs: '0.98rem', sm: '1.08rem' },
+              lineHeight: 1.3, color: H.ink, minHeight: '2.6em',
+              display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+            }}
+          >
+            {p.name}
+          </Typography>
+          {rating && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
+              <Rating value={rating.avg} precision={0.1} readOnly size="small" />
+              <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>({rating.count})</Typography>
+            </Box>
+          )}
+          {p.warning && (
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, mt: 0.75 }}>
+              <WarningAmberIcon sx={{ fontSize: 14, color: 'error.main', mt: '2px' }} />
+              <Typography variant="caption" sx={{ color: 'error.dark', fontWeight: 600, lineHeight: 1.35 }}>{p.warning}</Typography>
+            </Box>
+          )}
+        </CardContent>
+      </CardActionArea>
+
+      <Box
+        sx={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1,
+          mx: { xs: 1.5, sm: 2 }, py: 1.25, mt: 'auto', borderTop: `1px solid ${H.softRule}`,
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 700, color: H.ink, fontVariantNumeric: 'tabular-nums', fontSize: { xs: '0.92rem', sm: '1.05rem' }, lineHeight: 1.2 }}>
+            {formatINR(customerPrice(p))}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>/ {p.unit}</Typography>
+        </Box>
+        <Button
+          className="pc-add"
+          size="small"
+          variant="outlined"
+          onClick={onOpen}
+          startIcon={soldOut ? null : <AddIcon sx={{ fontSize: '1rem !important' }} />}
+          sx={{
+            flexShrink: 0, borderColor: H.terracotta.main, color: H.terracotta.main, px: { xs: 0.9, sm: 1.5 }, minWidth: 0,
+            '& .MuiButton-startIcon': { mr: { xs: 0.4, sm: 0.75 } },
+            transition: 'all .25s ease',
+          }}
+        >
+          {soldOut ? 'View' : 'Add'}
+        </Button>
+      </Box>
+    </Card>
   );
 }
