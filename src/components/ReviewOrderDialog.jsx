@@ -62,7 +62,7 @@ export default function ReviewOrderDialog({ order, onClose, onSaved }) {
     setError('');
     setSaving(true);
     try {
-      const customerName = profile?.displayName || user.email || 'Customer';
+      const customerName = profile?.displayName || 'Customer';
       await Promise.all([
         ...items.map((it) => {
           const a = answers[it.productId];
