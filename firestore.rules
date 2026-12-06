@@ -70,6 +70,12 @@ service cloud.firestore {
     }
 
     // ---------- platform config ----------
+    // Stores an admin onboarded for an email with no account yet; claimed by
+    // the claimPendingStores Cloud Function (admin SDK) on first sign-in.
+    match /pendingStoreOwners/{email} {
+      allow read, write: if isAdmin();
+    }
+
     match /platformConfig/{docId} {
       allow read: if true;
       allow write: if isAdmin();

@@ -429,3 +429,62 @@ exports.onServiceRequestEmail = onDocumentCreated(
     }
   }
 );
+
+// ---------------------------------------------------------------------------
+// claimPendingStores: an admin can onboard a store for an email that has no
+// account yet (pendingStoreOwners/{email} -> storeIds). When that person signs
+// in with the email -- verified, so nobody can claim it by just typing the
+// address into a sign-up form -- link the stores to them, re-own any products
+// an FDM added meanwhile, and promote a customer to seller.
+exports.claimPendingStores = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const { uid, token } = request.auth;
+  const email = (token.email || '').trim().toLowerCase();
+  if (!email || token.email_verified !== true) return { claimed: 0 };
+
+  const db = admin.firestore();
+  const pendingRef = db.doc(`pendingStoreOwners/${email}`);
+  const pending = await pendingRef.get();
+  if (!pending.exists) return { claimed: 0 };
+
+  let claimed = 0;
+  for (const storeId of pending.data().storeIds || []) {
+    const storeRef = db.doc(`stores/${storeId}`);
+    const store = await storeRef.get();
+    if (!store.exists) continue;
+    const owner = store.data().ownerUid;
+    if (owner && owner !== uid) continue; // someone else already owns it
+    if (!owner) await storeRef.update({ ownerUid: uid });
+    const products = await db.collection('products').where('storeId', '==', storeId).get();
+    let batch = db.batch();
+    let n = 0;
+    for (const p of products.docs) {
+      if (p.data().ownerUid === uid) continue;
+      batch.update(p.ref, { ownerUid: uid });
+      n += 1;
+      if (n % 400 === 0) { await batch.commit(); batch = db.batch(); }
+    }
+    await batch.commit();
+    claimed += 1;
+  }
+
+  if (claimed) {
+    // A brand-new account's profile is created by the client at the same
+    // moment; wait briefly for it rather than racing it.
+    const userRef = db.doc(`users/${uid}`);
+    let user = await userRef.get();
+    for (let i = 0; i < 8 && !user.exists; i += 1) {
+      await new Promise((r) => setTimeout(r, 750));
+      user = await userRef.get();
+    }
+    if (!user.exists) {
+      // Keep the pending entry so the next sign-in finishes the job.
+      logger.warn(`claimPendingStores: no profile yet for ${uid}; will retry next sign-in`);
+      return { claimed };
+    }
+    if (user.data().role === 'customer') await userRef.update({ role: 'seller' });
+  }
+  await pendingRef.delete();
+  logger.info(`claimPendingStores: ${email} (${uid}) claimed ${claimed} store(s)`);
+  return { claimed };
+});

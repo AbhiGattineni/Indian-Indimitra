@@ -13,6 +13,7 @@ import {
   where,
   orderBy,
   serverTimestamp,
+  arrayUnion,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from './config';
@@ -43,6 +44,21 @@ export async function getUserByEmail(email) {
 export async function listUsersByRole(role) {
   const snap = await getDocs(query(collection(db, 'users'), where('role', '==', role)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// Admin-only (rules): remember that a store is waiting for the account with
+// this email. Kept out of the public stores doc so the email isn't exposed.
+export async function addPendingStoreOwner(email, storeId) {
+  await setDoc(doc(db, 'pendingStoreOwners', email.trim().toLowerCase()), {
+    storeIds: arrayUnion(storeId), createdAt: serverTimestamp(),
+  }, { merge: true });
+}
+
+// Signed-in user: link any stores an admin created for their (verified) email.
+const claimPendingStoresFn = httpsCallable(functions, 'claimPendingStores');
+export async function claimPendingStores() {
+  const res = await claimPendingStoresFn();
+  return res.data?.claimed || 0;
 }
 
 /* ---------------- Platform config ---------------- */

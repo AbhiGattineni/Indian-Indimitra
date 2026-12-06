@@ -40,7 +40,7 @@ export default function ProductReviews({ productId }) {
           {i > 0 && <Divider sx={{ my: 1 }} />}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Rating value={r.rating} readOnly size="small" />
-            <Typography variant="caption" fontWeight={600}>{r.customerName}</Typography>
+            <Typography variant="caption" fontWeight={600}>Verified buyer</Typography>
             <Typography variant="caption" color="text.secondary">{formatDate(r.createdAt)}</Typography>
           </Box>
           {r.text && (
