@@ -12,7 +12,7 @@ import AddIcon from '@mui/icons-material/Add';
 import CategoryIcon from '@mui/icons-material/Category';
 import ViewCarouselIcon from '@mui/icons-material/ViewCarousel';
 import {
-  listStores, updateStore, createStore, getUserByEmail, setUserRole, listUsersByRole,
+  listStores, updateStore, createStore, getUserByEmail, addPendingStoreOwner, setUserRole, listUsersByRole,
   listAllProducts, listAllCategories, createProduct, updateProduct, deleteProduct,
 } from '../../firebase/db';
 import { formatINR, effectiveMargin } from '../../lib/calculations';
@@ -139,7 +139,7 @@ function StoresTab({ stores, onSaved }) {
   const openAdd = () => { setAddForm(EMPTY_NEW_STORE); setAddError(''); setAddOpen(true); };
 
   // Onboard a business directly (skipping the pending-approval queue): looks
-  // up the owner by email (they must have signed in at least once), promotes
+  // up the owner by email (or leaves the store waiting for them), promotes
   // a plain customer to seller (same as SellerApprovals' approve()), and
   // optionally assigns one or more FDMs to run it right away.
   const createStoreDirect = async () => {
@@ -151,16 +151,15 @@ function StoresTab({ stores, onSaved }) {
     setAddSaving(true);
     setAddError('');
     try {
+      // The owner may not have an account yet: the store is created now and
+      // claimed automatically the first time they sign in with this email
+      // (claimPendingStores Cloud Function, verified email required).
       const owner = await getUserByEmail(email);
-      if (!owner) {
-        setAddError(`No account found for ${email}. Ask them to sign in once first, then add the store.`);
-        return;
-      }
       // Readable link from the name; add -2, -3... if another store has it.
       const base = slugify(addForm.name) || 'store';
       let slug = base;
       for (let n = 2; stores.some((x) => storeSlug(x) === slug); n += 1) slug = `${base}-${n}`;
-      await createStore(owner.id, {
+      const ref = await createStore(owner ? owner.id : '', {
         slug,
         name: addForm.name,
         description: addForm.description,
@@ -171,7 +170,11 @@ function StoresTab({ stores, onSaved }) {
         approvalStatus: STORE_STATUS.APPROVED,
         fdmUids: addForm.fdmUids,
       });
-      if (owner.role === ROLES.CUSTOMER) await setUserRole(owner.id, ROLES.SELLER);
+      if (owner) {
+        if (owner.role === ROLES.CUSTOMER) await setUserRole(owner.id, ROLES.SELLER);
+      } else {
+        await addPendingStoreOwner(email, ref.id);
+      }
       setAddOpen(false);
       onSaved();
     } catch (e) {
@@ -304,7 +307,7 @@ function StoresTab({ stores, onSaved }) {
             <TextField
               label="Owner's email" value={addForm.ownerEmail}
               onChange={(e) => setAddForm({ ...addForm, ownerEmail: e.target.value })}
-              placeholder="they must have signed in at least once"
+              helperText="No account needed yet: the store links to them when they first sign in with this email."
             />
             <TextField label="Name" value={addForm.name}
               onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} />

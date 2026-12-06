@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from './config';
+import { claimPendingStores } from './db';
 import { ROLES, SUPER_ADMIN_EMAIL } from '../lib/constants';
 import { isSuspiciousEmail } from '../lib/emailSafety';
 
@@ -95,7 +96,11 @@ export async function refreshEmailVerified() {
   const u = auth.currentUser;
   if (!u) return false;
   await u.reload();
-  if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true);
+  if (auth.currentUser.emailVerified) {
+    await auth.currentUser.getIdToken(true);
+    // Just verified: link any store an admin onboarded for this email.
+    try { await claimPendingStores(); } catch (e) { console.warn('claimPendingStores', e); }
+  }
   return auth.currentUser.emailVerified;
 }
 
