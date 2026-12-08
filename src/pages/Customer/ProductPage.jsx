@@ -57,7 +57,7 @@ export default function ProductPage() {
       <Box sx={{ textAlign: 'center', py: 8, border: `1px dashed ${H.inputBorder}`, borderRadius: 2.5, bgcolor: H.cream }}>
         <Typography variant="h5" component="h1" sx={{ mb: 1 }}>Product not found</Typography>
         <Typography color="text.secondary" sx={{ mb: 2.5 }}>It may have been removed or the link is incorrect.</Typography>
-        <Button variant="contained" component={Link} to="/">Browse delicacies</Button>
+        <Button variant="contained" component={Link} to="/">Browse products</Button>
       </Box>
     );
   }
@@ -127,7 +127,7 @@ export default function ProductPage() {
             </Button>
           </Box>
           <Box sx={{ mt: 3, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
-            {['Homemade, small batch', 'Packed to order', 'India & USA delivery'].map((t) => (
+            {['Trusted local maker', 'Carefully packed', 'India & USA delivery'].map((t) => (
               <Box key={t} sx={{ textAlign: 'center', p: 1.25, border: `1px solid ${H.hairline}`, borderRadius: 1.5, bgcolor: H.cream, fontSize: '0.78rem', fontWeight: 600, color: H.umber }}>
                 {t}
               </Box>

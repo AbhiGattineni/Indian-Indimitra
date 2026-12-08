@@ -17,11 +17,11 @@ export default function AnnouncementBar() {
 
   const desktop = [
     freeOver ? `Free India shipping over ${formatINR(freeOver)}` : null,
-    '100% homemade in small batches',
+    'Authentic products from trusted local makers',
     'Freshly packed to order',
     'India & international shipping (USA & worldwide)',
   ].filter(Boolean);
-  const mobile = freeOver ? `Free India shipping over ${formatINR(freeOver)}` : 'Homemade · Freshly packed · Ships to USA & worldwide';
+  const mobile = freeOver ? `Free India shipping over ${formatINR(freeOver)}` : 'Trusted makers · Carefully packed · Ships worldwide';
 
   return (
     <Box

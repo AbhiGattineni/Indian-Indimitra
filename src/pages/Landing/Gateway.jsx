@@ -12,8 +12,8 @@ const CHOICES = [
     to: '/delivery',
     icon: LocalShippingIcon,
     title: 'Delivery',
-    tagline: 'Homemade sweets, snacks & pickles',
-    body: 'Order fresh home food and have it delivered across India and abroad.',
+    tagline: 'Indian food, toys, gifts & more',
+    body: 'Order from trusted Indian makers and have it delivered across India and abroad.',
     gradient: 'linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%)',
   },
   {
