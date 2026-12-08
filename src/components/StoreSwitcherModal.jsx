@@ -43,15 +43,15 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
       PaperProps={{ sx: { borderRadius: 3 } }}
     >
       <DialogTitle sx={{ pb: 0.5, pt: 3, pr: 6 }}>
-        <Typography variant="overline" component="div" sx={{ lineHeight: 1.4 }}>Home kitchens on Indimitra</Typography>
-        Choose a kitchen
+        <Typography variant="overline" component="div" sx={{ lineHeight: 1.4 }}>Stores on Indimitra</Typography>
+        Choose a store
         {!mandatory && (
           <IconButton onClick={onClose} aria-label="Close" sx={{ position: 'absolute', right: 10, top: 10 }}>
             <CloseIcon fontSize="small" />
           </IconButton>
         )}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontFamily: 'inherit' }}>
-          Pick a storefront to browse and order its homemade delicacies.
+          Pick a store to browse and order from.
         </Typography>
       </DialogTitle>
       <DialogContent sx={{ pt: '16px !important', pb: 3 }}>

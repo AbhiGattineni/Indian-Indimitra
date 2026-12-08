@@ -127,7 +127,7 @@ export default function SignIn() {
           '&::before': { content: '""', position: 'absolute', top: 0, left: 0, right: 0, height: 4, background: `linear-gradient(90deg, ${H.terracotta.main}, ${H.brass.main}, ${H.terracotta.main})` },
         }}
       >
-        <Typography variant="overline" component="div" sx={{ textAlign: 'center' }}>Homemade with care</Typography>
+        <Typography variant="overline" component="div" sx={{ textAlign: 'center' }}>Made with care</Typography>
         <Typography variant="h4" component="h1" sx={{ textAlign: 'center', fontSize: { xs: '1.7rem', sm: '2rem' }, mb: 0.75 }}>
           Welcome to Indimitra
         </Typography>

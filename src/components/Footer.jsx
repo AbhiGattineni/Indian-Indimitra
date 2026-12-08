@@ -38,8 +38,8 @@ export default function Footer() {
               Indimitra
             </Typography>
             <Typography sx={{ color: 'rgba(245, 239, 230, 0.72)', fontSize: '0.92rem', lineHeight: 1.7, maxWidth: 340 }}>
-              Authentic homemade Indian sweets, savouries, pickles &amp; traditional delicacies — crafted with pure
-              ingredients in trusted home kitchens.
+              Handpicked Indian food, toys, gifts and crafts — made by trusted local makers and
+              shipped to families across India and abroad.
             </Typography>
             {selectedStore && (
               <Box sx={{ mt: 2.5 }}>
@@ -53,7 +53,7 @@ export default function Footer() {
                     '&:hover': { bgcolor: 'rgba(212, 163, 81, 0.1)', borderColor: H.brassOnDark },
                   }}
                 >
-                  Switch kitchen
+                  Switch store
                 </Button>
               </Box>
             )}
@@ -69,7 +69,7 @@ export default function Footer() {
 
           <Grid item xs={6} sm={4} md={2.75}>
             <Typography sx={heading}>Craft &amp; Promise</Typography>
-            {['Small-batch home kitchens', 'Pure traditional recipes', 'Hygienic export-grade packing', 'India, USA & worldwide delivery'].map((t) => (
+            {['Trusted local makers', 'Authentic Indian craft', 'Careful export-grade packing', 'India, USA & worldwide delivery'].map((t) => (
               <Typography key={t} sx={{ ...linkSx, '&:hover': {} }}>{t}</Typography>
             ))}
           </Grid>
@@ -92,7 +92,7 @@ export default function Footer() {
             color: 'rgba(245, 239, 230, 0.55)', fontSize: '0.8rem', pb: { xs: 9, sm: 4 },
           }}
         >
-          <span>© {year} Indimitra. Homemade with care.</span>
+          <span>© {year} Indimitra. Made with care.</span>
           <span>
             Small batches <Box component="span" sx={{ color: H.brassOnDark, mx: 0.75 }}>◆</Box> Packed to order
           </span>

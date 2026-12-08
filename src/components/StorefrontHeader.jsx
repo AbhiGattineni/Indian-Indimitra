@@ -93,7 +93,7 @@ export default function StorefrontHeader() {
           SHOPPING FROM
         </Typography>
         <Typography noWrap sx={{ fontWeight: 700, fontSize: { xs: '0.88rem', sm: '0.95rem' } }}>
-          {selectedStore?.name || 'Choose a kitchen'}
+          {selectedStore?.name || 'Choose a store'}
         </Typography>
       </Box>
     </Button>
@@ -216,7 +216,7 @@ export default function StorefrontHeader() {
           </ListItemButton>
           <ListItemButton onClick={() => { setDrawerOpen(false); openSwitcher(false); }}>
             <ListItemIcon><StorefrontIcon /></ListItemIcon>
-            <ListItemText primary="Change kitchen" secondary={selectedStore?.name} />
+            <ListItemText primary="Change store" secondary={selectedStore?.name} />
           </ListItemButton>
           <ListItemButton component={Link} to="/cart" onClick={() => setDrawerOpen(false)}>
             <ListItemIcon><ShoppingBagOutlinedIcon /></ListItemIcon>

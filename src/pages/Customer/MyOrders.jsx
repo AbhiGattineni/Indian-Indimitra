@@ -67,7 +67,7 @@ export default function MyOrders() {
       {orders.length === 0 && (
         <Box sx={{ textAlign: 'center', py: 7, px: 2, border: `1px dashed ${H.inputBorder}`, borderRadius: 2.5, bgcolor: H.cream }}>
           <Typography variant="h6" component="p" sx={{ mb: 0.5 }}>No orders yet</Typography>
-          <Typography color="text.secondary">Your homemade treats will show up here once you place an order.</Typography>
+          <Typography color="text.secondary">Your orders will show up here once you place one.</Typography>
         </Box>
       )}
       {orders.map((o) => {

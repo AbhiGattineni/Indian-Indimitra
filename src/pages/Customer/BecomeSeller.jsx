@@ -54,7 +54,7 @@ export default function BecomeSeller() {
       <Box sx={{ mb: 3 }}>
         <Typography variant="overline">Sell on Indimitra</Typography>
         <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.7rem', sm: '2.1rem' } }}>Seller application</Typography>
-        <Typography color="text.secondary" sx={{ mt: 0.5 }}>Share your home kitchen's sweets, snacks and pickles with families across India and abroad.</Typography>
+        <Typography color="text.secondary" sx={{ mt: 0.5 }}>Sell your food, toys, gifts, sarees or crafts to families across India and abroad.</Typography>
       </Box>
         <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
           <Typography sx={{ mb: 1 }}>
@@ -83,11 +83,11 @@ export default function BecomeSeller() {
       <Box sx={{ mb: 3 }}>
         <Typography variant="overline">Sell on Indimitra</Typography>
         <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.7rem', sm: '2.1rem' } }}>Become a seller</Typography>
-        <Typography color="text.secondary" sx={{ mt: 0.5 }}>Share your home kitchen's sweets, snacks and pickles with families across India and abroad.</Typography>
+        <Typography color="text.secondary" sx={{ mt: 0.5 }}>Sell your food, toys, gifts, sarees or crafts to families across India and abroad.</Typography>
       </Box>
       <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
         <Stack spacing={2}>
-          <Typography variant="h6" component="h2">Your kitchen</Typography>
+          <Typography variant="h6" component="h2">Your store</Typography>
           <TextField label="Store name" value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <TextField label="Description" multiline rows={2} value={form.description}

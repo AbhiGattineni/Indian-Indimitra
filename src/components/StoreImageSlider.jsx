@@ -12,7 +12,7 @@ import { HERITAGE as H } from '../theme';
 
 const AUTOPLAY_INTERVAL = 5000;
 const SERIF = "'Playfair Display', Georgia, serif";
-const FALLBACK_DESC = 'Freshly prepared homemade delicacies, crafted in small batches with traditional recipes.';
+const FALLBACK_DESC = 'Handpicked, authentic Indian products from a trusted local maker.';
 
 const glassBtn = {
   position: 'absolute', top: '50%', transform: 'translateY(-50%)', zIndex: 4,
@@ -43,7 +43,7 @@ export default function StoreImageSlider({ images = [], storeName, storeAddress,
   const overlayText = (
     <Box sx={{ position: 'relative', zIndex: 3, maxWidth: 680 }}>
       <Typography variant="overline" sx={{ color: H.brassOnDark, display: 'block', mb: 0.75 }}>
-        Traditional home kitchen
+        Store on Indimitra
       </Typography>
       {storeName && (
         <Typography
@@ -104,7 +104,7 @@ export default function StoreImageSlider({ images = [], storeName, storeAddress,
         />
         <Box sx={{ position: 'relative', zIndex: 2, maxWidth: 680 }}>
           <Typography variant="overline" sx={{ color: H.brass.light, display: 'block', mb: 1 }}>
-            ◆ Traditional home kitchen ◆
+            ◆ Store on Indimitra ◆
           </Typography>
           <Typography component="h1" sx={{ fontFamily: SERIF, fontWeight: 700, color: H.cream, lineHeight: 1.1, fontSize: { xs: '1.9rem', sm: '2.6rem', md: '3rem' } }}>
             {storeName || 'Welcome to Indimitra'}

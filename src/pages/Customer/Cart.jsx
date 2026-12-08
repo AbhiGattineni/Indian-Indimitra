@@ -31,9 +31,9 @@ export default function Cart() {
           <ShoppingBagOutlinedIcon sx={{ fontSize: 30, color: H.terracotta.main }} />
         </Box>
         <Typography variant="h4" component="h1" sx={{ fontSize: { xs: '1.6rem', sm: '2rem' }, mb: 1 }}>Your cart is empty</Typography>
-        <Typography color="text.secondary" sx={{ mb: 3 }}>Homemade sweets, snacks and pickles are waiting for you.</Typography>
+        <Typography color="text.secondary" sx={{ mb: 3 }}>Browse the store and add something you love.</Typography>
         <Button variant="contained" size="large" onClick={() => navigate(storePath(selectedStore))}>
-          Explore delicacies
+          Explore products
         </Button>
       </Box>
     );
@@ -112,7 +112,7 @@ export default function Cart() {
             </Box>
             {storeName && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, gap: 2 }}>
-                <Typography color="text.secondary">Kitchen</Typography>
+                <Typography color="text.secondary">Store</Typography>
                 <Typography sx={{ fontWeight: 600, textAlign: 'right' }}>{storeName}</Typography>
               </Box>
             )}

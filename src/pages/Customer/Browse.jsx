@@ -115,8 +115,8 @@ export default function Browse() {
   ));
   const clearFilters = () => { setSearch(''); setSelectedCategories([]); };
   const sectionTitle = selectedCategories.length === 1
-    ? (categoryName[selectedCategories[0]] || 'Our Curated Delicacies')
-    : 'Our Curated Delicacies';
+    ? (categoryName[selectedCategories[0]] || 'Our Curated Collection')
+    : 'Our Curated Collection';
 
   return (
     <Box>
@@ -136,7 +136,7 @@ export default function Browse() {
 
       {/* Section header */}
       <Box sx={{ textAlign: { xs: 'left', sm: 'center' }, mb: { xs: 2.5, sm: 3.5 } }}>
-        <Typography variant="overline">Fresh from the kitchen</Typography>
+        <Typography variant="overline">Explore the collection</Typography>
         <Typography variant="h4" component="h2" sx={{ fontSize: { xs: '1.7rem', sm: '2.2rem' }, mt: 0.25 }}>
           {sectionTitle}
         </Typography>
@@ -147,7 +147,7 @@ export default function Browse() {
         </Box>
         {!loading && store && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontVariantNumeric: 'tabular-nums' }}>
-            Showing {filtered.length} {filtered.length === 1 ? 'delicacy' : 'delicacies'}
+            Showing {filtered.length} {filtered.length === 1 ? 'product' : 'products'}
           </Typography>
         )}
       </Box>
@@ -156,7 +156,7 @@ export default function Browse() {
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 1.5, alignItems: { md: 'center' }, mb: { xs: 2.5, sm: 3.5 } }}>
         <TextField
           size="small"
-          placeholder="Search sweets, snacks, pickles..."
+          placeholder="Search products..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           sx={{ width: { xs: '100%', md: 320 }, flexShrink: 0 }}
@@ -178,7 +178,7 @@ export default function Browse() {
               '&::-webkit-scrollbar-thumb': { bgcolor: H.hairline, borderRadius: 2 },
             }}
           >
-            {[{ id: '', name: 'All Delicacies' }, ...categories].map((c) => {
+            {[{ id: '', name: 'All Products' }, ...categories].map((c) => {
               const active = c.id === '' ? selectedCategories.length === 0 : selectedCategories.includes(c.id);
               return (
                 <Box
@@ -227,15 +227,15 @@ export default function Browse() {
       ) : filtered.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: { xs: 6, sm: 8 }, px: 2, border: `1px dashed ${H.inputBorder}`, borderRadius: 2.5, bgcolor: H.cream }}>
           <Typography variant="h6" component="p" sx={{ mb: 1 }}>
-            {store ? 'No delicacies found' : 'Choose a kitchen to start'}
+            {store ? 'No products found' : 'Choose a store to start'}
           </Typography>
           <Typography color="text.secondary" sx={{ mb: filtersActive ? 2.5 : 0 }}>
             {store
-              ? (filtersActive ? 'Nothing matches your search or filters.' : 'This kitchen has no products listed yet — check back soon.')
-              : 'Pick a home kitchen to see its sweets, snacks and pickles.'}
+              ? (filtersActive ? 'Nothing matches your search or filters.' : 'This store has no products listed yet — check back soon.')
+              : 'Pick a store to see its products.'}
           </Typography>
           {filtersActive && <Button variant="outlined" color="primary" onClick={clearFilters}>Clear filters</Button>}
-          {!store && <Button variant="contained" onClick={() => openSwitcher(false)} sx={{ mt: 2 }}>Choose a kitchen</Button>}
+          {!store && <Button variant="contained" onClick={() => openSwitcher(false)} sx={{ mt: 2 }}>Choose a store</Button>}
         </Box>
       ) : (
         <Grid container spacing={{ xs: 1.5, sm: 2.5, md: 3 }}>
