@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 92 1190 480">
+  <defs>
+    <linearGradient id="goldLeaf" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B88224"/>
+      <stop offset="40%" stop-color="#E8C772"/>
+      <stop offset="72%" stop-color="#C9922E"/>
+      <stop offset="100%" stop-color="#F2D78B"/>
+    </linearGradient>
+    <linearGradient id="goldLeafDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A16D1A"/>
+      <stop offset="100%" stop-color="#D4A246"/>
+    </linearGradient>
+    <linearGradient id="goldPlane" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B57E20"/>
+      <stop offset="50%" stop-color="#D8A748"/>
+      <stop offset="100%" stop-color="#F0D384"/>
+    </linearGradient>
+    <linearGradient id="goldPlaneLight" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D7A74A"/>
+      <stop offset="60%" stop-color="#F3DA91"/>
+      <stop offset="100%" stop-color="#D9A744"/>
+    </linearGradient>
+    <linearGradient id="ruleL" x1="170" y1="0" x2="395" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4A246" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#D4A246" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="ruleR" x1="975" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4A246" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#D4A246" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(150,230) scale(1.0) translate(0,235) scale(0.5,-0.5)" fill="#5E0F19"><path d="M709 446 c-2 -1 -12 -3 -22 -6 l-19 -5 0 -80 c0 -45 0 -81 -1 -81 -1 0 -6 5 -12 11 -69 67 -187 21 -210 -81 -31 -138 113 -245 207 -153 8 8 15 15 15 15 1 0 1 -10 1 -21 l1 -22 25 -1 24 0 0 213 c0 169 -1 213 -2 213 -2 0 -5 -1 -7 -2z m-95 -164 c20 -7 38 -21 50 -40 8 -14 5 -128 -3 -146 -26 -53 -93 -64 -135 -23 -50 51 -44 161 11 199 21 14 53 18 77 10z M805 409 c-14 -6 -21 -20 -17 -34 7 -28 45 -31 55 -4 9 24 -15 48 -38 38z M1401 410 c-14 -4 -23 -21 -19 -36 6 -21 29 -28 47 -15 25 19 2 60 -28 51z M1566 385 c-4 -4 -13 -9 -20 -11 -12 -5 -12 -5 -12 -15 0 -6 -1 -18 -2 -26 -4 -27 -1 -24 -25 -26 l-21 -1 0 -12 0 -12 22 0 22 0 0 -107 c1 -122 1 -120 20 -139 19 -19 61 -23 97 -10 11 5 11 5 11 18 0 8 0 14 -1 14 0 0 -5 -2 -11 -5 -30 -14 -58 -5 -65 20 -2 8 -3 26 -3 109 l0 100 38 0 38 0 0 12 c0 15 1 14 -41 14 l-34 -1 -1 43 c0 23 -1 42 -2 42 0 0 -5 -3 -10 -7z M272 314 c-31 -5 -59 -22 -74 -46 -5 -10 -6 -7 -6 17 l0 23 -23 0 -23 0 0 -143 0 -143 23 0 23 0 0 96 c1 104 1 106 15 129 25 43 93 50 119 12 15 -21 15 -23 16 -136 l0 -101 23 0 24 1 0 102 c0 112 -1 117 -13 141 -17 35 -59 55 -104 48z M1034 314 c-25 -4 -55 -24 -65 -43 -6 -11 -7 -9 -7 15 l0 22 -23 0 -24 -1 -1 -143 0 -142 24 0 24 0 0 93 c0 97 1 108 9 126 22 51 89 58 111 12 9 -18 10 -31 10 -136 l0 -95 24 0 23 1 1 102 c1 113 1 112 16 133 22 29 68 35 92 10 20 -19 22 -35 22 -159 l0 -87 23 0 23 0 0 102 c0 112 -1 123 -12 145 -30 61 -129 61 -165 -1 -5 -8 -5 -8 -10 1 -15 32 -55 51 -95 45z M1815 310 c-22 -7 -43 -25 -54 -47 -6 -14 -7 -11 -7 18 l0 26 -23 1 -23 0 0 -143 0 -143 24 0 23 1 1 90 c1 99 2 103 14 124 15 26 36 38 70 38 l22 0 0 18 c0 15 -1 19 -3 20 -7 2 -32 1 -44 -3z M1972 311 c-27 -6 -64 -25 -64 -32 0 -5 8 -31 10 -31 0 0 3 4 6 8 25 34 95 43 123 14 12 -13 16 -23 17 -52 l0 -25 -29 -2 c-71 -3 -103 -12 -128 -36 -23 -21 -31 -53 -21 -85 18 -61 115 -71 165 -18 15 17 15 17 15 3 0 -14 7 -27 16 -30 7 -3 40 -4 40 -2 0 1 -1 4 -3 7 -5 11 -7 36 -7 119 0 102 -2 111 -23 135 -22 25 -73 36 -117 27z m92 -177 c-1 -45 -2 -49 -21 -66 -46 -42 -114 -23 -114 33 0 46 39 69 123 71 l12 0 0 -38z M52 307 c-25 -8 -29 -13 -30 -41 -2 -35 -2 -232 -1 -238 1 -6 1 -6 24 -6 l23 0 0 144 c0 162 2 146 -16 141z M792 165 l0 -143 24 0 24 0 0 143 0 143 -24 0 -24 0 0 -143z M1387 307 c0 -1 -1 -65 -1 -143 l0 -142 24 0 24 0 0 143 0 143 -23 0 c-12 0 -23 -1 -24 -1z"/></g>
+  <g>
+    <path d="M148 318 C154 274, 180 245, 224 234 C256 226, 282 216, 297 199 C292 241, 270 274, 232 287 C201 298, 172 296, 155 314 C152 318, 149 323, 147 327 C146 324, 147 321, 148 318 Z" fill="url(#goldLeaf)"/>
+    <path d="M155 308 C184 282, 228 263, 294 202 C288 242, 266 272, 230 284 C199 294, 173 293, 155 308 Z" fill="url(#goldLeafDark)" opacity="0.52"/>
+    <path d="M156 306 C188 279, 232 257, 287 209" fill="none" stroke="#FFF8E3" stroke-width="3.2" stroke-linecap="round" opacity="0.88"/>
+  </g>
+  <g>
+    <path d="M598 278 C708 286, 822 252, 916 196 C824 244, 710 279, 598 277 Z" fill="url(#goldPlane)"/>
+    <g transform="translate(902, 128) rotate(-4)">
+      <polygon points="0,34 108,0 38,48" fill="url(#goldPlaneLight)"/>
+      <polygon points="108,0 38,48 48,74" fill="#9E6A18"/>
+      <polygon points="108,0 48,74 78,66" fill="url(#goldPlane)"/>
+      <polygon points="38,48 48,74 33,66" fill="#7D5210"/>
+    </g>
+  </g>
+  <rect x="170" y="514" width="225" height="2" rx="1" fill="url(#ruleL)"/>
+  <text x="685" y="526" text-anchor="middle" fill="#5E0F19" font-family="Optima, Candara, Liberation Sans, sans-serif" font-size="34" letter-spacing="10">india to the world</text>
+  <rect x="975" y="514" width="225" height="2" rx="1" fill="url(#ruleR)"/>
+</svg>
