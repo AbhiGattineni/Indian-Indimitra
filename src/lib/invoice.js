@@ -4,8 +4,8 @@
 // as a standalone HTML document (own styles, no app CSS/dependencies) rather
 // than printing the live page, so the layout stays predictable regardless of
 // what else is on screen.
-import { formatINR, formatSaleAmount, cartWeightKg } from './calculations';
-import { paymentLabel } from './constants';
+import { formatMoney, formatSaleAmount, cartWeightKg } from './calculations';
+import { paymentLabel, storeCurrency } from './constants';
 import { formatIST as formatTimestamp } from './datetime';
 
 function esc(v) {
@@ -17,13 +17,14 @@ function esc(v) {
 function buildInvoiceHtml(order, customer, { includeSellerFinancials = true } = {}) {
   const addr = order.shippingAddress || {};
   const items = order.items || [];
+  const fmt = (n) => formatMoney(n, storeCurrency(order));
   const rows = items.map((it) => `
     <tr>
       <td>${esc(it.name)}${it.instructions ? `<div class="note">Note: ${esc(it.instructions)}</div>` : ''}</td>
       <td>${esc(formatSaleAmount(it))}</td>
       <td class="num">${esc(it.qty)}</td>
-      <td class="num">${esc(formatINR(it.price))}</td>
-      <td class="num">${esc(formatINR(it.lineTotal))}</td>
+      <td class="num">${esc(fmt(it.price))}</td>
+      <td class="num">${esc(fmt(it.lineTotal))}</td>
     </tr>`).join('');
 
   // packedWeightKg/packagingFee only exist on orders placed after packaging
@@ -110,15 +111,15 @@ function buildInvoiceHtml(order, customer, { includeSellerFinancials = true } = 
 
   <table class="totals">
     <tr><td>Total weight</td><td class="num">${esc(packedKg.toFixed(2))} kg</td></tr>
-    <tr><td>Subtotal</td><td class="num">${esc(formatINR(order.subtotal))}</td></tr>
-    <tr><td>Shipping</td><td class="num">${esc(formatINR(baseShipping))}</td></tr>
-    ${packagingFee > 0 ? `<tr><td>Packaging cost</td><td class="num">${esc(formatINR(packagingFee))}</td></tr>` : ''}
-    <tr><td>Tax</td><td class="num">${esc(formatINR(order.taxAmount))}</td></tr>
+    <tr><td>Subtotal</td><td class="num">${esc(fmt(order.subtotal))}</td></tr>
+    <tr><td>Shipping</td><td class="num">${esc(fmt(baseShipping))}</td></tr>
+    ${packagingFee > 0 ? `<tr><td>Packaging cost</td><td class="num">${esc(fmt(packagingFee))}</td></tr>` : ''}
+    <tr><td>Tax</td><td class="num">${esc(fmt(order.taxAmount))}</td></tr>
     ${includeSellerFinancials ? `
-    <tr><td>Margin (platform)</td><td class="num">${esc(formatINR(order.marginAmount))}</td></tr>
-    <tr><td>Commission (platform)</td><td class="num">${esc(formatINR(order.commissionAmount))}</td></tr>
-    <tr><td>Seller net</td><td class="num">${esc(formatINR(order.sellerNetAmount))}</td></tr>` : ''}
-    <tr class="grand"><td>Total</td><td class="num">${esc(formatINR(order.total))}</td></tr>
+    <tr><td>Margin (platform)</td><td class="num">${esc(fmt(order.marginAmount))}</td></tr>
+    <tr><td>Commission (platform)</td><td class="num">${esc(fmt(order.commissionAmount))}</td></tr>
+    <tr><td>Seller net</td><td class="num">${esc(fmt(order.sellerNetAmount))}</td></tr>` : ''}
+    <tr class="grand"><td>Total</td><td class="num">${esc(fmt(order.total))}</td></tr>
   </table>
 
   <p>Payment method: ${esc(paymentLabel(order.paymentMethod))}</p>

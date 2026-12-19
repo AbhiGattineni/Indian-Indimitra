@@ -10,7 +10,7 @@ import { getCart, saveCart } from '../firebase/db';
 
 export function useCartSync() {
   const { user, loading } = useAuthStore();
-  const { storeId, storeName, items, hydrate, clear } = useCartStore();
+  const { storeId, storeName, currency, items, hydrate, clear } = useCartStore();
   const readyForUid = useRef(null);
   const prevUid = useRef(undefined);
 
@@ -37,6 +37,6 @@ export function useCartSync() {
 
   useEffect(() => {
     if (!user || readyForUid.current !== user.uid) return;
-    saveCart(user.uid, { storeId, storeName, items }).catch(() => {});
-  }, [user, storeId, storeName, items]);
+    saveCart(user.uid, { storeId, storeName, currency, items }).catch(() => {});
+  }, [user, storeId, storeName, currency, items]);
 }

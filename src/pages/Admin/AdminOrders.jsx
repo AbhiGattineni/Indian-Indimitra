@@ -4,9 +4,9 @@ import {
   CircularProgress, Chip, TableContainer,
 } from '@mui/material';
 import { listAllOrders } from '../../firebase/db';
-import { formatINR, cartWeightKg } from '../../lib/calculations';
+import { formatMoney, cartWeightKg } from '../../lib/calculations';
 import { formatIST } from '../../lib/datetime';
-import { ORDER_STATUS, paymentLabel } from '../../lib/constants';
+import { ORDER_STATUS, paymentLabel, storeCurrency } from '../../lib/constants';
 import { orderWasEdited } from '../../lib/orderDiff';
 import OrderStatusChip from '../../components/OrderStatusChip';
 import AdminOrderDetailDialog from '../../components/AdminOrderDetailDialog';
@@ -70,9 +70,9 @@ export default function AdminOrders() {
                 <TableCell>{o.customerEmail}</TableCell>
                 <TableCell>{o.storeName}</TableCell>
                 <TableCell align="right">{cartWeightKg(o.items).toFixed(2)} kg</TableCell>
-                <TableCell align="right">{formatINR(o.total)}</TableCell>
-                <TableCell align="right">{formatINR(o.marginAmount)}</TableCell>
-                <TableCell align="right">{formatINR(o.commissionAmount)}</TableCell>
+                <TableCell align="right">{formatMoney(o.total, storeCurrency(o))}</TableCell>
+                <TableCell align="right">{formatMoney(o.marginAmount, storeCurrency(o))}</TableCell>
+                <TableCell align="right">{formatMoney(o.commissionAmount, storeCurrency(o))}</TableCell>
                 <TableCell>{paymentLabel(o.paymentMethod)}</TableCell>
                 <TableCell>
                   <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>

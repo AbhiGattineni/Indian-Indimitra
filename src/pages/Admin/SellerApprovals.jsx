@@ -3,7 +3,7 @@ import {
   Box, Typography, Card, CardContent, Button, Chip, Stack, TextField, CircularProgress,
 } from '@mui/material';
 import { listStores, updateStore, setUserRole } from '../../firebase/db';
-import { STORE_STATUS, ROLES } from '../../lib/constants';
+import { STORE_STATUS, ROLES, isUsGroceryStore } from '../../lib/constants';
 
 export default function SellerApprovals() {
   const [stores, setStores] = useState([]);
@@ -49,7 +49,15 @@ export default function SellerApprovals() {
         {pending.map((s) => (
           <Card key={s.id}>
             <CardContent>
-              <Typography variant="h6">{s.name}</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="h6">{s.name}</Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color={isUsGroceryStore(s) ? 'info' : 'default'}
+                  label={isUsGroceryStore(s) ? `US Grocery ($) · ${(s.serviceableZips || []).length} ZIPs` : 'Indian Products (₹)'}
+                />
+              </Box>
               <Typography variant="body2" color="text.secondary">{s.description}</Typography>
               <Typography variant="body2">Pickup: {s.pickupAddress}</Typography>
               <Typography variant="body2">

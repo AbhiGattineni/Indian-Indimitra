@@ -10,29 +10,35 @@ import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import AddIcon from '@mui/icons-material/Add';
 import { HERITAGE as H } from '../../theme';
-import { listCategoriesByStore, listProductsByStore, listReviewsByStore } from '../../firebase/db';
-import { formatINR, customerPrice } from '../../lib/calculations';
+import {
+  listCategoriesByStore, listProductsByStore, listReviewsByStore, logDemandEvent,
+} from '../../firebase/db';
+import { formatMoney, customerPrice } from '../../lib/calculations';
 import { placeholderImage } from '../../lib/placeholder';
 import { productImages } from '../../lib/productImages';
-import { PRODUCT_STATUS } from '../../lib/constants';
+import {
+  PRODUCT_STATUS, ROLES, isUsGroceryStore, storeCurrency, storeTypeOf,
+} from '../../lib/constants';
+import { storeServesZip } from '../../lib/usGrocery';
 import { ratingsByProduct } from '../../lib/reviews';
 import { useStoreSelection } from '../../store/useStoreSelection';
 import { useAuthStore } from '../../store/useAuthStore';
-import { ROLES } from '../../lib/constants';
 import { storePath, findStoreByKey } from '../../lib/storeLinks';
 import StoreImageSlider from '../../components/StoreImageSlider';
 import ProductModal from '../../components/ProductModal';
 
 export default function Browse() {
   const {
-    selectedStore, stores, ensureStores, loaded, openSwitcher, switcherOpen, setStore,
+    selectedStore, stores, ensureStores, loaded, openSwitcher, switcherOpen, setStore, usZipCode,
   } = useStoreSelection();
-  const { profile } = useAuthStore();
+  const { user, profile } = useAuthStore();
   const { storeId } = useParams(); // set on /store/:storeId, absent on '/'
   const navigate = useNavigate();
   const [linkNotFound, setLinkNotFound] = useState(false);
   const linked = storeId ? findStoreByKey(stores, storeId) : null;
-  const store = storeId && selectedStore?.id !== linked?.id ? null : selectedStore;
+  const usZipBlocked = Boolean(linked && isUsGroceryStore(linked) && !storeServesZip(linked, usZipCode));
+  const store = (storeId && (selectedStore?.id !== linked?.id || usZipBlocked)) ? null : selectedStore;
+  const currency = storeCurrency(store);
   const [products, setProducts] = useState([]);
   const [ratings, setRatings] = useState({});
   const [categories, setCategories] = useState([]);
@@ -42,16 +48,16 @@ export default function Browse() {
   const [loading, setLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const promptedRef = useRef(false);
+  const lastLoggedSearchRef = useRef('');
 
   useEffect(() => { ensureStores(); }, [ensureStores]);
 
   // Two ways in:
   // - /store/:storeId (a store's shareable link, or picked from the picker):
-  //   open that store directly, no picker. Internal/testing stores only open
-  //   for staff, same as the picker list.
-  // - '/' (landing): show the store picker right away -- mandatory when
-  //   nothing was chosen before, otherwise dismissible; once a store is set
-  //   and the picker is closed, move to that store's URL.
+  //   open that store directly — EXCEPT for US Grocery stores when the visitor
+  //   hasn't verified a serviceable US ZIP code yet, in which case we prompt
+  //   them in the modal right away before allowing shopping/ordering.
+  // - '/' (landing): show the two-box store picker right away.
   useEffect(() => {
     if (!loaded || !storeId) return;
     const isStaff = profile?.role === ROLES.ADMIN || profile?.role === ROLES.FDM;
@@ -59,13 +65,17 @@ export default function Browse() {
     const target = found && (isStaff || !found.internal) ? found : null;
     if (target) {
       setLinkNotFound(false);
+      if (isUsGroceryStore(target) && !storeServesZip(target, usZipCode)) {
+        openSwitcher(true, { view: 'us', pendingStore: target });
+        return;
+      }
       if (target.id !== selectedStore?.id) setStore(target);
     } else {
       setLinkNotFound(true);
       openSwitcher(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, storeId, stores, profile?.role]);
+  }, [loaded, storeId, stores, profile?.role, usZipCode]);
 
   useEffect(() => {
     if (!loaded || storeId) return;
@@ -107,6 +117,37 @@ export default function Browse() {
     const matchCat = selectedCategories.length === 0 || selectedCategories.includes(p.categoryId);
     return matchName && matchCat;
   });
+
+  // Save customer search queries alongside their entered US ZIP code (if any)
+  // and result count so Admin can track unmet item demand by area/store.
+  const recordSearchNow = (rawQuery) => {
+    const q = String(rawQuery ?? '').trim();
+    if (q.length < 2 || loading || !store) return;
+    const key = `${store.id}|${usZipCode || ''}|${q.toLowerCase()}`;
+    if (lastLoggedSearchRef.current === key) return;
+    lastLoggedSearchRef.current = key;
+    const matchCount = products.filter((p) => p.name?.toLowerCase().includes(q.toLowerCase())).length;
+    logDemandEvent({
+      type: 'product_search',
+      zipCode: usZipCode || '',
+      query: q,
+      storeId: store.id,
+      storeName: store.name || '',
+      storeType: storeTypeOf(store),
+      deliverable: true,
+      matchedCount: matchCount,
+      customerUid: user?.uid || '',
+      customerEmail: user?.email || '',
+    });
+  };
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2 || loading || !store) return undefined;
+    const timer = setTimeout(() => recordSearchNow(q), 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, loading, store?.id, usZipCode]);
 
   const categoryName = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   const filtersActive = !!search || selectedCategories.length > 0;
@@ -159,6 +200,10 @@ export default function Browse() {
           placeholder="Search products..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') recordSearchNow(search);
+          }}
+          onBlur={() => recordSearchNow(search)}
           sx={{ width: { xs: '100%', md: 320 }, flexShrink: 0 }}
           InputProps={{
             startAdornment: <InputAdornment position="start"><SearchIcon sx={{ color: H.umber }} fontSize="small" /></InputAdornment>,
@@ -243,6 +288,7 @@ export default function Browse() {
             <Grid item xs={6} sm={4} md={3} key={p.id}>
               <ProductCard
                 product={p}
+                currency={currency}
                 categoryName={categoryName[p.categoryId]}
                 rating={ratings[p.id]}
                 onOpen={() => setSelectedProduct(p)}
@@ -257,6 +303,7 @@ export default function Browse() {
         product={selectedProduct}
         storeId={store?.id}
         storeName={store?.name}
+        currency={currency}
         onClose={() => setSelectedProduct(null)}
       />
     </Box>
@@ -266,7 +313,7 @@ export default function Browse() {
 // Boutique product card: framed photo on a sand mat (gentle zoom on hover),
 // category caption, 2-line serif title, brass rating, warning note, and a
 // price + "Add" row pinned to the bottom so every card in a row lines up.
-function ProductCard({ product: p, categoryName, rating, onOpen }) {
+function ProductCard({ product: p, currency = 'INR', categoryName, rating, onOpen }) {
   const photos = productImages(p).length;
   const soldOut = !p.quantity;
   return (
@@ -347,7 +394,7 @@ function ProductCard({ product: p, categoryName, rating, onOpen }) {
       >
         <Box sx={{ minWidth: 0 }}>
           <Typography sx={{ fontWeight: 700, color: H.ink, fontVariantNumeric: 'tabular-nums', fontSize: { xs: '0.92rem', sm: '1.05rem' }, lineHeight: 1.2 }}>
-            {formatINR(customerPrice(p))}
+            {formatMoney(customerPrice(p), currency)}
           </Typography>
           <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>/ {p.unit}</Typography>
         </Box>

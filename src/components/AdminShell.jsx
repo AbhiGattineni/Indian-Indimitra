@@ -19,6 +19,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import StarIcon from '@mui/icons-material/Star';
+import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 
 const DRAWER_WIDTH = 240;
 
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { label: 'All Orders', to: '/admin/orders', icon: ReceiptLongIcon },
   { label: 'Categories', to: '/admin/categories', icon: CategoryIcon },
   { label: 'Stores & Products', to: '/admin/catalog', icon: Inventory2Icon },
+  { label: 'Demand & Searches', to: '/admin/demand', icon: TravelExploreIcon },
   { label: 'Reviews', to: '/admin/reviews', icon: StarIcon },
   { label: 'Users & Roles', to: '/admin/users', icon: PeopleIcon },
   { label: 'Managers', to: '/admin/managers', icon: BusinessCenterIcon },

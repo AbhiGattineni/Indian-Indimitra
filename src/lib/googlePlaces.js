@@ -1,43 +1,56 @@
-// Thin wrapper over Places API (New) — called directly from the browser via
-// fetch (it supports CORS for client-side use, unlike the legacy Places API,
-// so no Cloud Function proxy or extra ~200KB Maps JS SDK bundle is needed).
-// Needs VITE_GOOGLE_MAPS_API_KEY (a Maps key restricted to this site's
-// domain) — until that's configured, `placesEnabled` is false and every
-// caller should fall back to a plain text field.
-const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+// Thin wrapper over Google Places API (New) — called directly from the browser
+// via fetch (supports CORS for client-side use, with session tokens so
+// keystrokes + Place Details are billed as one session).
+// Needs VITE_GOOGLE_MAPS_API_KEY in .env (and in GitHub Actions secrets for CI).
+const API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
 
-export const placesEnabled = !!API_KEY;
+export const placesEnabled = Boolean(API_KEY);
 
 if (!placesEnabled && typeof window !== 'undefined') {
   // eslint-disable-next-line no-console
-  console.warn('Address autocomplete disabled: VITE_GOOGLE_MAPS_API_KEY was not baked into this build.');
+  console.warn('Address autocomplete disabled: VITE_GOOGLE_MAPS_API_KEY is not set in .env.');
 }
 
-export async function autocompleteAddress(input, countryCode) {
-  if (!placesEnabled || !input?.trim()) return [];
+export function createPlacesSessionToken() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
+// Returns { suggestions: [{ placeId, text }], apiError: string | null }
+export async function autocompleteAddress(input, countryCode, sessionToken) {
+  if (!placesEnabled || !input?.trim()) return { suggestions: [], apiError: null };
   try {
     const res = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': API_KEY },
       body: JSON.stringify({
-        input,
+        input: input.trim(),
         ...(countryCode ? { includedRegionCodes: [countryCode] } : {}),
+        ...(sessionToken ? { sessionToken } : {}),
       }),
     });
     if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
       // eslint-disable-next-line no-console
-      console.warn('Places autocomplete failed:', res.status, await res.text().catch(() => ''));
-      return [];
+      console.warn('Places autocomplete failed:', res.status, errBody);
+      let msg = `Google Places API error (${res.status}).`;
+      if (res.status === 403) {
+        msg = `Google Maps API key rejected ${window.location.origin} (HTTP 403). Enable "Places API (New)" and allow ${window.location.origin}/* in Google Cloud Console API key restrictions.`;
+      }
+      return { suggestions: [], apiError: msg };
     }
     const data = await res.json();
-    return (data.suggestions || [])
+    const suggestions = (data.suggestions || [])
       .map((s) => s.placePrediction)
       .filter(Boolean)
       .map((p) => ({ placeId: p.placeId, text: p.text?.text || '' }));
+    return { suggestions, apiError: null };
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn('Places autocomplete request errored:', e);
-    return [];
+    return { suggestions: [], apiError: 'Network error contacting Google Places API.' };
   }
 }
 
@@ -46,28 +59,52 @@ function componentByType(components, type) {
 }
 
 // Maps Google's address components onto this app's address shape
-// ({ line, city, pincode, countryCode }) — the caller still owns
-// apartment/unit, which Google rarely captures reliably.
-function parseAddressComponents(components) {
+// ({ line, city, state, pincode, countryCode, formattedAddress }).
+function parseAddressComponents(components, formattedAddress = '') {
   const streetNumber = componentByType(components, 'street_number')?.longText || '';
   const route = componentByType(components, 'route')?.longText || '';
+  const premise = componentByType(components, 'premise')?.longText || '';
+  const sublocality = componentByType(components, 'sublocality_level_1')?.longText
+    || componentByType(components, 'sublocality')?.longText
+    || componentByType(components, 'neighborhood')?.longText || '';
   const locality = componentByType(components, 'locality')?.longText
     || componentByType(components, 'postal_town')?.longText
     || componentByType(components, 'administrative_area_level_2')?.longText || '';
+  const stateShort = componentByType(components, 'administrative_area_level_1')?.shortText || '';
   const pincode = componentByType(components, 'postal_code')?.longText || '';
+  const countryCode = componentByType(components, 'country')?.shortText || '';
+
+  let line = [streetNumber, route].filter(Boolean).join(' ');
+  if (!line) {
+    line = [premise, sublocality].filter(Boolean).join(', ')
+      || (formattedAddress ? formattedAddress.split(',')[0].trim() : '');
+  }
+
+  // For US addresses, include state abbreviation (e.g. "Sunnyvale, CA").
+  const city = countryCode === 'US' && locality && stateShort
+    ? `${locality}, ${stateShort}`
+    : locality || stateShort;
+
   return {
-    line: [streetNumber, route].filter(Boolean).join(' '),
-    city: locality,
+    line,
+    city,
+    state: stateShort,
     pincode,
-    countryCode: componentByType(components, 'country')?.shortText || '',
+    countryCode,
+    formattedAddress: formattedAddress || [line, city, pincode].filter(Boolean).join(', '),
   };
 }
 
-export async function getPlaceAddress(placeId) {
+export async function getPlaceAddress(placeId, sessionToken) {
   if (!placesEnabled || !placeId) return null;
   try {
-    const res = await fetch(`https://places.googleapis.com/v1/places/${placeId}`, {
-      headers: { 'X-Goog-Api-Key': API_KEY, 'X-Goog-FieldMask': 'addressComponents,formattedAddress' },
+    const url = new URL(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`);
+    if (sessionToken) url.searchParams.set('sessionToken', sessionToken);
+    const res = await fetch(url.toString(), {
+      headers: {
+        'X-Goog-Api-Key': API_KEY,
+        'X-Goog-FieldMask': 'addressComponents,formattedAddress',
+      },
     });
     if (!res.ok) {
       // eslint-disable-next-line no-console
@@ -75,7 +112,7 @@ export async function getPlaceAddress(placeId) {
       return null;
     }
     const place = await res.json();
-    return parseAddressComponents(place.addressComponents || []);
+    return parseAddressComponents(place.addressComponents || [], place.formattedAddress || '');
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn('Place details lookup errored:', e);

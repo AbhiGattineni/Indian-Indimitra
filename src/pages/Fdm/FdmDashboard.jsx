@@ -11,8 +11,8 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useStoreSelection } from '../../store/useStoreSelection';
 import { listStoresByFdm, listProductsByStore, listOrdersByStore } from '../../firebase/db';
-import { formatINR } from '../../lib/calculations';
-import { ORDER_STATUS, STORE_STATUS } from '../../lib/constants';
+import { formatMoney } from '../../lib/calculations';
+import { ORDER_STATUS, STORE_STATUS, storeCurrency } from '../../lib/constants';
 import OrderAnalyticsPanel from '../../components/OrderAnalyticsPanel';
 
 export default function FdmDashboard() {
@@ -125,7 +125,7 @@ export default function FdmDashboard() {
                     <Stat label="Total orders" value={stats ? stats.orders : '—'} />
                   </Box>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                    Delivered revenue: <b>{stats ? formatINR(stats.revenue) : '—'}</b>
+                    Delivered revenue: <b>{stats ? formatMoney(stats.revenue, storeCurrency(store)) : '—'}</b>
                   </Typography>
                 </CardContent>
                 <Box sx={{ p: 2, pt: 0, display: 'flex', gap: 1 }}>

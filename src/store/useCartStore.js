@@ -11,6 +11,7 @@ const lineIdFor = (productId, unitType, amount) =>
 export const useCartStore = create((set, get) => ({
   storeId: null,
   storeName: '',
+  currency: 'INR',
   // price = customer-facing price per selling unit (seller's price + platform
   // margin, both set on the product); sellerPrice = the seller's own price,
   // kept alongside for the commission/seller-net split at checkout.
@@ -21,11 +22,12 @@ export const useCartStore = create((set, get) => ({
 
   // `amount` is grams for a weight product, millilitres for volume, and
   // ignored for piece (qty alone is the amount).
-  addItem: (storeId, storeName, product, amount = 1000, qty = 1, instructions = '') => {
+  addItem: (storeId, storeName, product, amount = 1000, qty = 1, instructions = '', currency = 'INR') => {
     const state = get();
     const unitType = product.unitType || 'weight';
     // New store => reset cart to keep one seller per order.
     let items = state.storeId === storeId ? [...state.items] : [];
+    const nextCurrency = currency || (state.storeId === storeId ? state.currency : 'INR') || 'INR';
     const lineId = lineIdFor(product.id, unitType, amount);
     const idx = items.findIndex((i) => i.lineId === lineId);
     if (idx >= 0) {
@@ -52,7 +54,7 @@ export const useCartStore = create((set, get) => ({
       if (unitType !== 'weight') line.weightPerUnitKg = Number(product.weightPerUnitKg || 0);
       items.push(line);
     }
-    set({ storeId, storeName, items });
+    set({ storeId, storeName, currency: nextCurrency, items });
   },
 
   setQty: (lineId, qty) =>
@@ -65,7 +67,7 @@ export const useCartStore = create((set, get) => ({
   removeItem: (lineId) =>
     set((s) => ({ items: s.items.filter((i) => i.lineId !== lineId) })),
 
-  clear: () => set({ storeId: null, storeName: '', items: [] }),
+  clear: () => set({ storeId: null, storeName: '', currency: 'INR', items: [] }),
 
   // Replace local state wholesale — used to load a signed-in user's cart
   // saved from another browser/device (see useCartSync).
@@ -73,6 +75,7 @@ export const useCartStore = create((set, get) => ({
     set({
       storeId: cart?.storeId || null,
       storeName: cart?.storeName || '',
+      currency: cart?.currency || 'INR',
       items: cart?.items || [],
     }),
 }));

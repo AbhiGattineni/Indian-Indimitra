@@ -7,8 +7,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import EditIcon from '@mui/icons-material/Edit';
 import { getUserProfile } from '../firebase/db';
-import { formatINR, cartWeightKg } from '../lib/calculations';
-import { paymentLabel, ORDER_STATUS } from '../lib/constants';
+import { formatMoney, cartWeightKg } from '../lib/calculations';
+import { paymentLabel, ORDER_STATUS, storeCurrency } from '../lib/constants';
 import { printInvoice } from '../lib/invoice';
 import OrderStatusChip from './OrderStatusChip';
 import OrderItemsDiff from './OrderItemsDiff';
@@ -61,6 +61,7 @@ export default function AdminOrderDetailDialog({ order, onClose, onChanged }) {
   const packedKg = order.packedWeightKg ?? cartWeightKg(order.items);
   const packagingFee = order.packagingFee || 0;
   const baseShipping = +(Number(order.shippingFee || 0) - packagingFee).toFixed(2);
+  const fmt = (n) => formatMoney(n, storeCurrency(order));
 
   return (
     <Dialog open={!!order} onClose={onClose} maxWidth="md" fullWidth>
@@ -136,16 +137,16 @@ export default function AdminOrderDetailDialog({ order, onClose, onChanged }) {
         <Divider sx={{ my: 2 }} />
         <Typography variant="subtitle2" gutterBottom>Totals</Typography>
         <Field label="Total weight (shipment pricing)" value={`${packedKg.toFixed(2)} kg`} />
-        <Field label="Seller subtotal (seller's own prices)" value={formatINR(order.sellerSubtotal)} />
-        <Field label="Margin (platform)" value={formatINR(order.marginAmount)} />
-        <Field label="Subtotal (customer-facing)" value={formatINR(order.subtotal)} />
-        <Field label="Shipping" value={formatINR(baseShipping)} />
-        {packagingFee > 0 && <Field label="Packaging cost" value={formatINR(packagingFee)} />}
-        <Field label="Tax" value={formatINR(order.taxAmount)} />
-        <Field label="Commission (platform, on seller subtotal)" value={formatINR(order.commissionAmount)} />
-        <Field label="Seller net" value={formatINR(order.sellerNetAmount)} />
+        <Field label="Seller subtotal (seller's own prices)" value={fmt(order.sellerSubtotal)} />
+        <Field label="Margin (platform)" value={fmt(order.marginAmount)} />
+        <Field label="Subtotal (customer-facing)" value={fmt(order.subtotal)} />
+        <Field label="Shipping" value={fmt(baseShipping)} />
+        {packagingFee > 0 && <Field label="Packaging cost" value={fmt(packagingFee)} />}
+        <Field label="Tax" value={fmt(order.taxAmount)} />
+        <Field label="Commission (platform, on seller subtotal)" value={fmt(order.commissionAmount)} />
+        <Field label="Seller net" value={fmt(order.sellerNetAmount)} />
         <Divider sx={{ my: 1 }} />
-        <Typography variant="subtitle1" fontWeight={700}>Total: {formatINR(order.total)}</Typography>
+        <Typography variant="subtitle1" fontWeight={700}>Total: {fmt(order.total)}</Typography>
 
         {order.cancelReason && (
           <>

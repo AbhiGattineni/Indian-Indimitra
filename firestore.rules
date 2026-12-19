@@ -230,5 +230,18 @@ service cloud.firestore {
         && request.resource.data.status == 'new';
       allow read, update, delete: if isAdmin();
     }
+
+    // ---------- demand & search logs (US ZIP checks, product searches, wishlists) ----------
+    // Anyone (incl. guest visitors) may log a ZIP check or search event within
+    // strict size/type bounds; only admins can read or delete expansion logs.
+    match /demandLogs/{logId} {
+      allow create: if request.resource.data.type in ['zip_check', 'product_search', 'wishlist_request']
+        && request.resource.data.zipCode is string
+        && request.resource.data.zipCode.size() <= 16
+        && request.resource.data.query is string
+        && request.resource.data.query.size() <= 200
+        && request.resource.data.matchedCount is number;
+      allow read, update, delete: if isAdmin();
+    }
   }
 }

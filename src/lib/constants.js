@@ -27,6 +27,39 @@ export const STORE_STATUS = {
   REJECTED: 'rejected',
 };
 
+// Store business line: existing stores (without `storeType`) default to
+// INDIAN_PRODUCTS so legacy data requires zero migration.
+export const STORE_TYPES = {
+  INDIAN_PRODUCTS: 'indian_products',
+  US_GROCERY: 'us_grocery',
+};
+
+export const STORE_TYPE_LABELS = {
+  indian_products: 'Indian Products Delivery',
+  us_grocery: 'US Grocery Delivery',
+};
+
+export function storeTypeOf(store) {
+  return store?.storeType === STORE_TYPES.US_GROCERY
+    ? STORE_TYPES.US_GROCERY
+    : STORE_TYPES.INDIAN_PRODUCTS;
+}
+
+export function isUsGroceryStore(store) {
+  return storeTypeOf(store) === STORE_TYPES.US_GROCERY;
+}
+
+export function storeCurrency(storeOrOrder) {
+  if (storeOrOrder?.currency === 'USD' || storeOrOrder?.currency === 'INR') {
+    return storeOrOrder.currency;
+  }
+  return isUsGroceryStore(storeOrOrder) ? 'USD' : 'INR';
+}
+
+export function currencySymbol(currency = 'INR') {
+  return currency === 'USD' ? '$' : '₹';
+}
+
 export const PRODUCT_STATUS = {
   ACTIVE: 'active',
   UNLISTED: 'unlisted',

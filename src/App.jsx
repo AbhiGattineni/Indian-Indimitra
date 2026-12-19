@@ -40,6 +40,7 @@ import PlatformConfig from './pages/Admin/PlatformConfig';
 import ShippingRates from './pages/Admin/ShippingRates';
 import Catalog from './pages/Admin/Catalog';
 import AdminReviews from './pages/Admin/AdminReviews';
+import DemandInsights from './pages/Admin/DemandInsights';
 
 export default function App() {
   const initAuthListener = useAuthStore((s) => s.initAuthListener);
@@ -154,6 +155,7 @@ export default function App() {
           <Route path="orders" element={<AdminOrders />} />
           <Route path="categories" element={<Categories />} />
           <Route path="catalog" element={<Catalog />} />
+          <Route path="demand" element={<DemandInsights />} />
           <Route path="users" element={<Users />} />
           <Route path="managers" element={<FdmManagement />} />
           <Route path="config" element={<PlatformConfig />} />

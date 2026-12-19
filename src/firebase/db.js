@@ -12,6 +12,7 @@ import {
   query,
   where,
   orderBy,
+  limit,
   serverTimestamp,
   arrayUnion,
 } from 'firebase/firestore';
@@ -366,4 +367,87 @@ export async function createServiceRequest(data) {
 export async function listServiceRequests() {
   const snap = await getDocs(query(collection(db, 'serviceRequests'), orderBy('createdAt', 'desc')));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+/* ---------------- Demand & expansion logs (ZIP checks + product searches) --- */
+const LOCAL_DEMAND_KEY = 'indimitraDemandLogsFallback';
+
+function readLocalDemandLogs() {
+  try {
+    const raw = localStorage.getItem(LOCAL_DEMAND_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendLocalDemandLog(payload) {
+  try {
+    const prev = readLocalDemandLogs();
+    const entry = {
+      id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      ...payload,
+      createdAtMs: Date.now(),
+      localFallback: true,
+    };
+    localStorage.setItem(LOCAL_DEMAND_KEY, JSON.stringify([entry, ...prev].slice(0, 250)));
+  } catch { /* ignore */ }
+}
+
+// Public append-only event logger: records every entered US ZIP/PIN code
+// (whether serviceable or not), in-store product searches (with ZIP & result
+// count), and unserved-ZIP item wishlists so Admin can plan expansion.
+export async function logDemandEvent(data) {
+  const q = String(data?.query || '').trim().slice(0, 200);
+  const payload = {
+    type: data?.type || 'zip_check', // 'zip_check' | 'product_search' | 'wishlist_request'
+    zipCode: String(data?.zipCode || '').trim().slice(0, 16),
+    query: q,
+    queryLower: q.toLowerCase(),
+    storeId: String(data?.storeId || ''),
+    storeName: String(data?.storeName || ''),
+    storeType: String(data?.storeType || ''),
+    deliverable: Boolean(data?.deliverable),
+    matchedCount: Number(data?.matchedCount || 0),
+    customerUid: String(data?.customerUid || ''),
+    customerEmail: String(data?.customerEmail || ''),
+  };
+  try {
+    await addDoc(collection(db, 'demandLogs'), {
+      ...payload,
+      createdAt: serverTimestamp(),
+    });
+  } catch (e) {
+    // If firestore.rules hasn't been deployed yet during local testing, retain
+    // the event locally so customer UX never breaks and local Admin still sees it.
+    appendLocalDemandLog(payload);
+  }
+}
+
+export async function listDemandLogs(maxCount = 500) {
+  const local = readLocalDemandLogs().map((d) => ({
+    ...d,
+    createdAt: d.createdAtMs ? new Date(d.createdAtMs) : null,
+  }));
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'demandLogs'), orderBy('createdAt', 'desc'), limit(maxCount))
+    );
+    const remote = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return [...remote, ...local];
+  } catch (e) {
+    if (local.length > 0) return local;
+    throw e;
+  }
+}
+
+export async function deleteDemandLog(id) {
+  if (String(id).startsWith('local_')) {
+    try {
+      const next = readLocalDemandLogs().filter((x) => x.id !== id);
+      localStorage.setItem(LOCAL_DEMAND_KEY, JSON.stringify(next));
+    } catch { /* ignore */ }
+    return;
+  }
+  await deleteDoc(doc(db, 'demandLogs', id));
 }

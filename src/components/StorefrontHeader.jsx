@@ -23,7 +23,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useCartStore } from '../store/useCartStore';
 import { useStoreSelection } from '../store/useStoreSelection';
 import { signOut } from '../firebase/auth';
-import { ROLES } from '../lib/constants';
+import { ROLES, isUsGroceryStore } from '../lib/constants';
 import { HERITAGE as H } from '../theme';
 
 // Small brass-ringed emblem + serif wordmark.
@@ -55,7 +55,7 @@ export default function StorefrontHeader() {
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
   const { user, profile } = useAuthStore();
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.qty, 0));
-  const { selectedStore, openSwitcher } = useStoreSelection();
+  const { selectedStore, usZipCode, openSwitcher } = useStoreSelection();
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,7 +90,9 @@ export default function StorefrontHeader() {
       <StorefrontIcon sx={{ fontSize: 18, color: H.terracotta.main, mr: 1, display: { xs: 'none', sm: 'block' } }} />
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ display: { xs: 'none', md: 'block' }, fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', color: H.brass.dark }}>
-          SHOPPING FROM
+          {selectedStore && isUsGroceryStore(selectedStore) && usZipCode
+            ? `SHOPPING FROM · ZIP ${usZipCode}`
+            : 'SHOPPING FROM'}
         </Typography>
         <Typography noWrap sx={{ fontWeight: 700, fontSize: { xs: '0.88rem', sm: '0.95rem' } }}>
           {selectedStore?.name || 'Choose a store'}
@@ -216,7 +218,12 @@ export default function StorefrontHeader() {
           </ListItemButton>
           <ListItemButton onClick={() => { setDrawerOpen(false); openSwitcher(false); }}>
             <ListItemIcon><StorefrontIcon /></ListItemIcon>
-            <ListItemText primary="Change store" secondary={selectedStore?.name} />
+            <ListItemText
+              primary="Change store"
+              secondary={selectedStore
+                ? `${selectedStore.name}${isUsGroceryStore(selectedStore) && usZipCode ? ` · ZIP ${usZipCode}` : ''}`
+                : undefined}
+            />
           </ListItemButton>
           <ListItemButton component={Link} to="/cart" onClick={() => setDrawerOpen(false)}>
             <ListItemIcon><ShoppingBagOutlinedIcon /></ListItemIcon>

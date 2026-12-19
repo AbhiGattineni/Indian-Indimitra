@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
 import {
-  Box, Typography, Paper, TextField, Button, Stack, Alert, Chip, Divider,
+  Box, Typography, Paper, TextField, Button, Stack, Alert, Chip, Divider, MenuItem,
 } from '@mui/material';
 import { useAuthStore } from '../../store/useAuthStore';
 import { createStore, getStoreByOwner } from '../../firebase/db';
-import { STORE_STATUS } from '../../lib/constants';
+import { STORE_STATUS, STORE_TYPES, STORE_TYPE_LABELS } from '../../lib/constants';
+import { normalizeUsZip, parseServiceableZips } from '../../lib/usGrocery';
+import AddressAutocomplete from '../../components/AddressAutocomplete';
 
 export default function BecomeSeller() {
   const { user } = useAuthStore();
   const [existing, setExisting] = useState(null);
   const [form, setForm] = useState({
+    storeType: STORE_TYPES.INDIAN_PRODUCTS,
     name: '', description: '', pickupAddress: '',
     shippingFlatFee: 0, freeShippingThreshold: 0,
+    baseZip: '', serviceableZipsText: '',
     pan: '', gst: '', payoutMethod: 'UPI', payoutDetails: '',
   });
   const [submitted, setSubmitted] = useState(false);
@@ -22,18 +26,30 @@ export default function BecomeSeller() {
   }, [user]);
 
   const submit = async () => {
+    const isUs = form.storeType === STORE_TYPES.US_GROCERY;
+    const parsedZips = isUs ? parseServiceableZips(form.serviceableZipsText) : [];
+    const baseZip = isUs ? normalizeUsZip(form.baseZip) : '';
     if (!form.name || !form.pickupAddress) {
       setError('Store name and pickup address are required.');
+      return;
+    }
+    if (isUs && parsedZips.length === 0) {
+      setError('Please enter at least one 5-digit US ZIP code you deliver to.');
       return;
     }
     setError('');
     try {
       await createStore(user.uid, {
+        storeType: form.storeType,
+        currency: isUs ? 'USD' : 'INR',
         name: form.name,
         description: form.description,
         pickupAddress: form.pickupAddress,
         shippingFlatFee: Number(form.shippingFlatFee) || 0,
         freeShippingThreshold: Number(form.freeShippingThreshold) || 0,
+        baseZip,
+        serviceableZips: parsedZips,
+        sortPriority: 100,
         images: [],
         kyc: {
           pan: form.pan, gst: form.gst,
@@ -88,18 +104,67 @@ export default function BecomeSeller() {
       <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
         <Stack spacing={2}>
           <Typography variant="h6" component="h2">Your store</Typography>
+          <TextField
+            select label="Business type" value={form.storeType}
+            onChange={(e) => setForm({ ...form, storeType: e.target.value })}
+          >
+            <MenuItem value={STORE_TYPES.INDIAN_PRODUCTS}>{STORE_TYPE_LABELS.indian_products} (₹ INR)</MenuItem>
+            <MenuItem value={STORE_TYPES.US_GROCERY}>{STORE_TYPE_LABELS.us_grocery} ($ USD)</MenuItem>
+          </TextField>
           <TextField label="Store name" value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <TextField label="Description" multiline rows={2} value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <TextField label="Pickup address" value={form.pickupAddress}
-            onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })} />
+          <AddressAutocomplete
+            label="Pickup / store address (Google Search)"
+            value={form.pickupAddress}
+            countryCode={form.storeType === STORE_TYPES.US_GROCERY ? 'US' : 'IN'}
+            onChangeText={(pickupAddress) => setForm((f) => ({ ...f, pickupAddress }))}
+            onSelectPlace={(parsed) => {
+              const zip = normalizeUsZip(parsed.pincode);
+              setForm((f) => ({
+                ...f,
+                pickupAddress: parsed.formattedAddress || [parsed.line, parsed.city, parsed.pincode].filter(Boolean).join(', '),
+                ...(f.storeType === STORE_TYPES.US_GROCERY && zip
+                  ? {
+                      baseZip: f.baseZip || zip,
+                      serviceableZipsText: f.serviceableZipsText.trim() ? f.serviceableZipsText : zip,
+                    }
+                  : {}),
+              }));
+            }}
+            helperText="Start typing and pick your store address from Google suggestions."
+          />
           <Box sx={{ display: 'flex', gap: 2 }}>
-            <TextField label="Flat shipping fee (₹)" type="number" value={form.shippingFlatFee}
-              onChange={(e) => setForm({ ...form, shippingFlatFee: e.target.value })} fullWidth />
-            <TextField label="Free shipping over (₹)" type="number" value={form.freeShippingThreshold}
-              onChange={(e) => setForm({ ...form, freeShippingThreshold: e.target.value })} fullWidth />
+            <TextField
+              label={form.storeType === STORE_TYPES.US_GROCERY ? 'Local delivery fee ($)' : 'Flat shipping fee (₹)'}
+              type="number" value={form.shippingFlatFee}
+              onChange={(e) => setForm({ ...form, shippingFlatFee: e.target.value })} fullWidth
+            />
+            <TextField
+              label={form.storeType === STORE_TYPES.US_GROCERY ? 'Free delivery over ($)' : 'Free shipping over (₹)'}
+              type="number" value={form.freeShippingThreshold}
+              onChange={(e) => setForm({ ...form, freeShippingThreshold: e.target.value })} fullWidth
+            />
           </Box>
+          {form.storeType === STORE_TYPES.US_GROCERY && (
+            <>
+              <TextField
+                label="Store base US ZIP code"
+                placeholder="e.g. 75035"
+                value={form.baseZip}
+                onChange={(e) => setForm({ ...form, baseZip: e.target.value })}
+              />
+              <TextField
+                label="Serviceable 5-digit US ZIP codes"
+                placeholder="e.g. 75035, 75034, 75024"
+                multiline minRows={2}
+                value={form.serviceableZipsText}
+                onChange={(e) => setForm({ ...form, serviceableZipsText: e.target.value })}
+                helperText={`${parseServiceableZips(form.serviceableZipsText).length} valid 5-digit US ZIP codes entered.`}
+              />
+            </>
+          )}
           <Divider sx={{ pt: 1 }} />
           <Box>
             <Typography variant="h6" component="h2">KYC &amp; payout</Typography>

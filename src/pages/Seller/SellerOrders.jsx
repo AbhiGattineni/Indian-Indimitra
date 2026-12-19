@@ -6,9 +6,9 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import EditIcon from '@mui/icons-material/Edit';
 import { useAuthStore } from '../../store/useAuthStore';
 import { getStoreByOwner, listOrdersByStore } from '../../firebase/db';
-import { formatINR } from '../../lib/calculations';
+import { formatMoney } from '../../lib/calculations';
 import { formatIST } from '../../lib/datetime';
-import { ROLES, ORDER_STATUS } from '../../lib/constants';
+import { ROLES, ORDER_STATUS, storeCurrency } from '../../lib/constants';
 import { orderWasEdited } from '../../lib/orderDiff';
 import { formatAddressLine } from '../../lib/address';
 import OrderStatusChip from '../../components/OrderStatusChip';
@@ -54,7 +54,7 @@ export default function SellerOrders({ storeOverride }) {
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', width: '100%', flexWrap: 'wrap', rowGap: 0.5 }}>
               <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{formatIST(o.createdAt)}</Typography>
               <Typography sx={{ flexGrow: 1 }}>#{o.id.slice(0, 6)}</Typography>
-              <Typography>{formatINR(o.total)}</Typography>
+              <Typography>{formatMoney(o.total, storeCurrency(o.currency ? o : store))}</Typography>
               {orderWasEdited(o.originalItems, o.items) && (
                 <Chip size="small" label="Edited" color="warning" variant="outlined" />
               )}
@@ -74,7 +74,7 @@ export default function SellerOrders({ storeOverride }) {
               Ship to: {formatAddressLine(o.shippingAddress)} · ☎ {o.shippingAddress?.phone}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Your net: {formatINR(o.sellerNetAmount)} (commission {formatINR(o.commissionAmount)})
+              Your net: {formatMoney(o.sellerNetAmount, storeCurrency(o.currency ? o : store))} (commission {formatMoney(o.commissionAmount, storeCurrency(o.currency ? o : store))})
             </Typography>
 
             <TrackingStatus order={o} canRefresh={canManageStatus} onChanged={() => load(store)} />

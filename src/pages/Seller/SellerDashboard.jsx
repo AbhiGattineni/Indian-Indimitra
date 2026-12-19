@@ -5,8 +5,8 @@ import {
 } from '@mui/material';
 import { useAuthStore } from '../../store/useAuthStore';
 import { getStoreByOwner, listProductsByStore, listOrdersByStore } from '../../firebase/db';
-import { formatINR } from '../../lib/calculations';
-import { ORDER_STATUS, STORE_STATUS } from '../../lib/constants';
+import { formatMoney } from '../../lib/calculations';
+import { ORDER_STATUS, STORE_STATUS, storeCurrency } from '../../lib/constants';
 
 export default function SellerDashboard() {
   const { user } = useAuthStore();
@@ -58,7 +58,7 @@ export default function SellerDashboard() {
         <Stat label="Listings" value={stats.products} />
         <Stat label="Total orders" value={stats.orders} />
         <Stat label="Pending orders" value={stats.pending} />
-        <Stat label="Earnings (net)" value={formatINR(stats.revenue)} />
+        <Stat label="Earnings (net)" value={formatMoney(stats.revenue, storeCurrency(store))} />
       </Grid>
 
       <Box sx={{ display: 'flex', gap: 2 }}>

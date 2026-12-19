@@ -4,7 +4,8 @@
 // wraps into a block.
 import { Box, Typography } from '@mui/material';
 import { useStoreSelection } from '../store/useStoreSelection';
-import { formatINR } from '../lib/calculations';
+import { formatMoney } from '../lib/calculations';
+import { isUsGroceryStore, storeCurrency } from '../lib/constants';
 import { HERITAGE as H } from '../theme';
 
 const Diamond = () => (
@@ -13,15 +14,31 @@ const Diamond = () => (
 
 export default function AnnouncementBar() {
   const store = useStoreSelection((s) => s.selectedStore);
+  const usZipCode = useStoreSelection((s) => s.usZipCode);
+  const isUs = isUsGroceryStore(store);
+  const currency = storeCurrency(store);
   const freeOver = Number(store?.freeShippingThreshold) > 0 ? Number(store.freeShippingThreshold) : 0;
 
-  const desktop = [
-    freeOver ? `Free India shipping over ${formatINR(freeOver)}` : null,
-    'Authentic products from trusted local makers',
-    'Freshly packed to order',
-    'India & international shipping (USA & worldwide)',
-  ].filter(Boolean);
-  const mobile = freeOver ? `Free India shipping over ${formatINR(freeOver)}` : 'Trusted makers · Carefully packed · Ships worldwide';
+  const desktop = isUs
+    ? [
+        usZipCode ? `Delivering to US ZIP ${usZipCode}` : 'Local US Grocery Delivery',
+        freeOver ? `Free local delivery over ${formatMoney(freeOver, currency)}` : null,
+        'Fresh groceries from trusted local US stores',
+      ].filter(Boolean)
+    : [
+        freeOver ? `Free India shipping over ${formatMoney(freeOver, currency)}` : null,
+        'Authentic products from trusted local makers',
+        'Freshly packed to order',
+        'India & international shipping (USA & worldwide)',
+      ].filter(Boolean);
+
+  const mobile = isUs
+    ? (freeOver
+        ? `Free delivery over ${formatMoney(freeOver, currency)}${usZipCode ? ` · ZIP ${usZipCode}` : ''}`
+        : `Local US Grocery Delivery${usZipCode ? ` · ZIP ${usZipCode}` : ''}`)
+    : (freeOver
+        ? `Free India shipping over ${formatMoney(freeOver, currency)}`
+        : 'Trusted makers · Carefully packed · Ships worldwide');
 
   return (
     <Box

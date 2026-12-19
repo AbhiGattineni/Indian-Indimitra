@@ -9,9 +9,9 @@ import {
   listOrdersByCustomer, updateOrderStatus, listReviewsByCustomer, listOrderFeedbackByCustomer,
 } from '../../firebase/db';
 import { useAuthStore } from '../../store/useAuthStore';
-import { formatINR, cartWeightKg } from '../../lib/calculations';
+import { formatMoney, cartWeightKg } from '../../lib/calculations';
 import { formatIST } from '../../lib/datetime';
-import { ORDER_STATUS, paymentLabel } from '../../lib/constants';
+import { ORDER_STATUS, paymentLabel, isUsGroceryStore, storeCurrency } from '../../lib/constants';
 import { orderWasEdited } from '../../lib/orderDiff';
 import { formatAddressLine } from '../../lib/address';
 import { printCustomerInvoice } from '../../lib/invoice';
@@ -78,6 +78,8 @@ export default function MyOrders() {
         const productKg = o.productWeightKg ?? cartWeightKg(o.items);
         const packagingFee = o.packagingFee || 0;
         const baseShipping = +(Number(o.shippingFee || 0) - packagingFee).toFixed(2);
+        const cur = storeCurrency(o);
+        const isUs = isUsGroceryStore(o);
         return (
         <Accordion
           key={o.id}
@@ -93,10 +95,10 @@ export default function MyOrders() {
                   <Typography sx={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 600, fontSize: '1.05rem' }}>{o.storeName}</Typography>
                 </Box>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, fontVariantNumeric: 'tabular-nums' }}>
-                  {formatIST(o.createdAt)} · {packedKg.toFixed(2)} kg
+                  {formatIST(o.createdAt)}{isUs ? '' : ` · ${packedKg.toFixed(2)} kg`}
                 </Typography>
               </Box>
-              <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatINR(o.total)}</Typography>
+              <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatMoney(o.total, cur)}</Typography>
               {orderWasEdited(o.originalItems, o.items) && (
                 <Chip size="small" label="Edited" color="warning" variant="outlined" />
               )}
@@ -110,12 +112,14 @@ export default function MyOrders() {
             <Typography variant="body2">
               Deliver to: {formatAddressLine(o.shippingAddress)}
             </Typography>
+            {!isUs && (
+              <Typography variant="body2" color="text.secondary">
+                Weight: {packedKg.toFixed(2)} kg ({productKg.toFixed(2)} kg product + packaging)
+              </Typography>
+            )}
             <Typography variant="body2" color="text.secondary">
-              Weight: {packedKg.toFixed(2)} kg ({productKg.toFixed(2)} kg product + packaging)
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Shipping: {formatINR(baseShipping)}
-              {packagingFee > 0 ? ` + Packaging: ${formatINR(packagingFee)}` : ''}
+              {isUs ? 'Delivery' : 'Shipping'}: {baseShipping ? formatMoney(baseShipping, cur) : 'Free'}
+              {packagingFee > 0 ? ` + Packaging: ${formatMoney(packagingFee, cur)}` : ''}
             </Typography>
             <TrackingStatus order={o} canRefresh={false} />
             <Box sx={{ mt: 1 }}>

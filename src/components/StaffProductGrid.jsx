@@ -15,7 +15,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import GridViewIcon from '@mui/icons-material/GridView';
 import ViewListIcon from '@mui/icons-material/ViewList';
-import { formatINR, customerPrice, effectiveMargin } from '../lib/calculations';
+import { formatMoney, customerPrice, effectiveMargin } from '../lib/calculations';
 import { placeholderImage } from '../lib/placeholder';
 import { productImages } from '../lib/productImages';
 import { PRODUCT_STATUS, unitTypeShortLabel } from '../lib/constants';
@@ -43,7 +43,7 @@ export function ProductViewToggle({ value, onChange }) {
   );
 }
 
-export default function StaffProductGrid({ products, onEdit, onDelete, storeNameById }) {
+export default function StaffProductGrid({ products, onEdit, onDelete, storeNameById, currencyByStoreId }) {
   if (products.length === 0) {
     return <Typography color="text.secondary">No products.</Typography>;
   }
@@ -53,6 +53,7 @@ export default function StaffProductGrid({ products, onEdit, onDelete, storeName
         const unlisted = p.status !== PRODUCT_STATUS.ACTIVE;
         const soldOut = !p.quantity;
         const photoCount = productImages(p).length;
+        const cur = currencyByStoreId?.[p.storeId] || 'INR';
         return (
           <Grid item xs={6} sm={4} md={3} lg={2.4} key={p.id}>
             <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', opacity: unlisted ? 0.7 : 1 }}>
@@ -80,13 +81,13 @@ export default function StaffProductGrid({ products, onEdit, onDelete, storeName
                     </Typography>
                   )}
                   <Typography color="primary" fontWeight={700}>
-                    {formatINR(customerPrice(p))}
+                    {formatMoney(customerPrice(p), cur)}
                     <Typography component="span" variant="caption" color="text.secondary">
                       {' '}/{unitTypeShortLabel(p.unitType)}
                     </Typography>
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                    Seller {formatINR(p.price)} + margin {formatINR(effectiveMargin(p))}
+                    Seller {formatMoney(p.price, cur)} + margin {formatMoney(effectiveMargin(p), cur)}
                   </Typography>
                   <Typography variant="caption" color={soldOut ? 'error.main' : 'text.secondary'} sx={{ display: 'block' }}>
                     Stock: {p.quantity ?? 0} {p.unit}

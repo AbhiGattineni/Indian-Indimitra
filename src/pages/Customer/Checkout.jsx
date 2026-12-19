@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, Paper, TextField, Button, Divider, Stack, Alert, Chip, MenuItem, Link,
-  Checkbox, FormControlLabel, RadioGroup, Radio, FormLabel,
+  Checkbox, FormControlLabel, RadioGroup, Radio, FormLabel, CircularProgress, InputAdornment,
 } from '@mui/material';
 import { useCartStore } from '../../store/useCartStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useStoreSelection } from '../../store/useStoreSelection';
 import { resendVerificationEmail, refreshEmailVerified } from '../../firebase/auth';
 import ShippingRateDialog from '../../components/ShippingRateDialog';
 import AddressAutocomplete from '../../components/AddressAutocomplete';
@@ -16,9 +17,12 @@ import {
   getStore, getPlatformConfig, getShippingRates, createOrder, clearCart as clearCartDoc,
 } from '../../firebase/db';
 import {
-  cartSubtotal, cartWeightKg, lineTotal, sellerSubtotal, shippingFee, taxAmount, commissionAmount, formatINR,
+  cartSubtotal, cartWeightKg, lineTotal, sellerSubtotal, shippingFee, taxAmount, commissionAmount, formatMoney,
 } from '../../lib/calculations';
-import { PAYMENT_METHOD } from '../../lib/constants';
+import {
+  PAYMENT_METHOD, isUsGroceryStore, storeCurrency, storeTypeOf,
+} from '../../lib/constants';
+import { normalizeUsZip, storeServesZip } from '../../lib/usGrocery';
 import { HERITAGE as H } from '../../theme';
 import {
   SHIPPING_COUNTRIES, isDomestic, internationalShipping, countryName, packedWeightKg,
@@ -35,8 +39,9 @@ const PHONE_COUNTRIES = [
 
 export default function Checkout() {
   const navigate = useNavigate();
-  const { items, storeId, storeName, clear } = useCartStore();
+  const { items, storeId, storeName, currency: cartCurrency, clear } = useCartStore();
   const { user } = useAuthStore();
+  const { usZipCode, setUsZipCode, openSwitcher } = useStoreSelection();
   // Orders need a verified email (enforced in firestore.rules). Google
   // sign-ins are already verified; email/password accounts verify via link.
   const [emailVerified, setEmailVerified] = useState(!!user?.emailVerified);
@@ -51,6 +56,7 @@ export default function Checkout() {
     setVerifyMsg(ok ? '' : "Not verified yet. Click the link in the email first, then try again.");
   };
   const [store, setStore] = useState(null);
+  const [storeLoading, setStoreLoading] = useState(Boolean(storeId));
   const [config, setConfig] = useState(null);
   const [shippingRates, setShippingRates] = useState(null);
   const [addr, setAddr] = useState({
@@ -90,31 +96,53 @@ export default function Checkout() {
 
   useEffect(() => {
     (async () => {
-      if (storeId) setStore(await getStore(storeId));
-      setConfig(await getPlatformConfig());
-      setShippingRates(await getShippingRates());
+      setStoreLoading(Boolean(storeId));
+      const [st, cfg, rates] = await Promise.all([
+        storeId ? getStore(storeId) : Promise.resolve(null),
+        getPlatformConfig(),
+        getShippingRates(),
+      ]);
+      setStore(st);
+      setConfig(cfg);
+      setShippingRates(rates);
+      setStoreLoading(false);
     })();
   }, [storeId]);
+
+  const isUsGrocery = isUsGroceryStore(store);
+  const currency = store ? storeCurrency(store) : (cartCurrency || 'INR');
+
+  // For US Grocery Delivery stores, lock destination country to USA and prefill
+  // (and keep in sync) the customer's verified US ZIP code.
+  useEffect(() => {
+    if (!store || !isUsGroceryStore(store)) return;
+    setCountry('US');
+    setPhoneCountry('US');
+    if (usZipCode && storeServesZip(store, usZipCode)) {
+      setAddr((a) => ({ ...a, pincode: usZipCode }));
+    } else {
+      openSwitcher(true, { view: 'us', pendingStore: store });
+    }
+  }, [store, usZipCode, openSwitcher]);
 
   if (items.length === 0) {
     return <Typography>Your cart is empty.</Typography>;
   }
+  if (storeLoading) {
+    return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}><CircularProgress /></Box>;
+  }
 
-  // Shipping is country-aware: India keeps the store's domestic flat/free rule;
-  // any other country pays a weight-based estimate so we never absorb shipping.
-  // The box + packing material travels (and is billed) with the product, so
-  // the packaging weight is folded into the total weight before looking up
-  // the cost on the rate chart. `packagingFee` is a display-only breakdown
-  // of how much of that one shipping number is attributable to packaging
-  // (shipping computed on packed weight minus shipping computed on product
-  // weight alone) -- the actual charge is still one combined `shipping`
-  // figure, not an added-on-top cost.
+  // Shipping rules:
+  // - US Grocery stores: priced in USD ($) with local delivery fee / free-delivery
+  //   threshold (never India-to-US international air freight).
+  // - Indian Products stores: India keeps domestic flat/free rule; other countries
+  //   pay weight-based international shipping from the rate chart.
   const totalKg = cartWeightKg(items);
   const packedKg = packedWeightKg(totalKg, store?.packagingChart);
   const subtotal = +cartSubtotal(items).toFixed(2); // customer-facing (includes platform margin)
   const sellerSub = +sellerSubtotal(items).toFixed(2); // seller's own prices — commission basis
   const margin = +(subtotal - sellerSub).toFixed(2);
-  const intl = !isDomestic(country);
+  const intl = !isUsGrocery && !isDomestic(country);
   const shipping = intl
     ? internationalShipping(country, packedKg, shippingRates)
     : +shippingFee(subtotal, store).toFixed(2);
@@ -128,11 +156,17 @@ export default function Checkout() {
     subtotal, sellerSub, margin, shipping, packagingFee, tax, commission, total, sellerNet,
   };
   const tierLabel = SERVICE_TIERS.find((t) => t.key === shippingRates?.chargedTier)?.label || 'Saver';
+  const fmt = (n) => formatMoney(n, currency);
+  const usZipInvalidForStore = isUsGrocery && !storeServesZip(store, addr.pincode);
 
   const placeOrder = async () => {
     setAttempted(true);
     if (!addr.line || !addr.city || !addr.pincode) {
       setError('Please fill in the full delivery address.');
+      return;
+    }
+    if (isUsGrocery && !storeServesZip(store, addr.pincode)) {
+      setError(`${store?.name || 'This store'} does not deliver to ZIP ${addr.pincode}. Please use an address within your verified delivery ZIP code.`);
       return;
     }
     if (addressNeedsSelection) {
@@ -164,6 +198,8 @@ export default function Checkout() {
         customerEmail: user.email || '', // used by the server-side order-email function
         storeId,
         storeName,
+        storeType: storeTypeOf(store),
+        currency,
         items: items.map((i) => ({ ...i, lineTotal: lineTotal(i) })),
         subtotal: totals.subtotal,
         sellerSubtotal: totals.sellerSub,
@@ -218,11 +254,14 @@ export default function Checkout() {
               select
               label="Country"
               value={country}
+              disabled={isUsGrocery}
               onChange={(e) => setCountry(e.target.value)}
               helperText={
-                intl
-                  ? 'International orders include shipping, charged at cost.'
-                  : 'Free shipping within India (over the store threshold).'
+                isUsGrocery
+                  ? 'Local US grocery delivery — delivered within verified US ZIP codes.'
+                  : intl
+                    ? 'International orders include shipping, charged at cost.'
+                    : 'Free shipping within India (over the store threshold).'
               }
               fullWidth
             >
@@ -236,6 +275,30 @@ export default function Checkout() {
               countryCode={country}
               onChangeText={(line) => { setAddr((a) => ({ ...a, line })); setAddressConfirmed(false); }}
               onSelectPlace={(parsed) => {
+                if (isUsGrocery) {
+                  const pickedZip = normalizeUsZip(parsed.pincode);
+                  if (pickedZip && !storeServesZip(store, pickedZip)) {
+                    setAddr((a) => ({
+                      ...a,
+                      line: parsed.line || a.line,
+                      city: parsed.city || a.city,
+                    }));
+                    setAddressConfirmed(false);
+                    setError(`That street address is in ZIP ${pickedZip}, which ${store?.name || 'this store'} does not deliver to (verified ZIP: ${usZipCode || addr.pincode}).`);
+                    return;
+                  }
+                  const finalZip = pickedZip || usZipCode;
+                  if (pickedZip && pickedZip !== usZipCode) setUsZipCode(pickedZip);
+                  setError('');
+                  setAddr((a) => ({
+                    ...a,
+                    line: parsed.line || a.line,
+                    city: parsed.city || a.city,
+                    pincode: finalZip || a.pincode,
+                  }));
+                  setAddressConfirmed(true);
+                  return;
+                }
                 setAddr((a) => ({
                   ...a,
                   line: parsed.line || a.line,
@@ -293,10 +356,43 @@ export default function Checkout() {
               disabled={addr.notApartment}
               fullWidth
             />
-            <TextField label="City" value={addr.city}
-              onChange={(e) => setAddr({ ...addr, city: e.target.value })} fullWidth />
-            <TextField label={intl ? 'ZIP / Postal code' : 'Pincode'} value={addr.pincode}
-              onChange={(e) => setAddr({ ...addr, pincode: e.target.value })} fullWidth />
+            <TextField
+              label={country === 'US' ? 'City & State' : 'City'}
+              value={addr.city}
+              onChange={(e) => setAddr({ ...addr, city: e.target.value })}
+              InputProps={placesEnabled && addressConfirmed ? { readOnly: true } : undefined}
+              helperText={placesEnabled && !addressConfirmed ? 'Auto-filled when you select your address from Google above.' : undefined}
+              fullWidth
+            />
+            <TextField
+              label={isUsGrocery ? 'Verified US ZIP code' : (intl ? 'ZIP / Postal code' : 'Pincode')}
+              value={addr.pincode}
+              onChange={(e) => {
+                if (isUsGrocery) return;
+                setAddr({ ...addr, pincode: e.target.value });
+              }}
+              error={attempted && usZipInvalidForStore}
+              helperText={
+                isUsGrocery
+                  ? `Locked to verified delivery ZIP for ${store?.name || 'this store'}.`
+                  : undefined
+              }
+              InputProps={isUsGrocery ? {
+                readOnly: true,
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <Button
+                      size="small"
+                      onClick={() => openSwitcher(false, { view: 'us' })}
+                      sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}
+                    >
+                      Change ZIP
+                    </Button>
+                  </InputAdornment>
+                ),
+              } : undefined}
+              fullWidth
+            />
             <Box sx={{ pt: 1.5 }}>
               <SectionHeading n={2}>Contact &amp; WhatsApp coordination</SectionHeading>
             </Box>
@@ -387,13 +483,13 @@ export default function Checkout() {
             Order summary
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, fontVariantNumeric: 'tabular-nums' }}>
-            {items.reduce((n, i) => n + i.qty, 0)} items · {totalKg.toFixed(2)} kg
+            {items.reduce((n, i) => n + i.qty, 0)} items{isUsGrocery ? (usZipCode ? ` · ZIP ${usZipCode}` : '') : ` · ${totalKg.toFixed(2)} kg`}
           </Typography>
           <Divider sx={{ mb: 1, borderStyle: 'dashed', borderColor: H.inputBorder }} />
-          <Row label="Subtotal" value={formatINR(totals.subtotal)} />
+          <Row label="Subtotal" value={fmt(totals.subtotal)} />
           <Row
-            label={intl ? `Shipping to ${countryName(country)} (${tierLabel}) — ${totalKg.toFixed(2)} kg` : 'Shipping'}
-            value={intl ? formatINR(baseShipping) : (totals.shipping ? formatINR(totals.shipping) : 'Free')}
+            label={isUsGrocery ? 'Local delivery' : (intl ? `Shipping to ${countryName(country)} (${tierLabel}) — ${totalKg.toFixed(2)} kg` : 'Shipping')}
+            value={intl ? fmt(baseShipping) : (totals.shipping ? fmt(totals.shipping) : 'Free')}
             info={intl && (
               <Box>
                 {shippingRates?.disclaimer}
@@ -404,8 +500,8 @@ export default function Checkout() {
           {intl && totals.packagingFee > 0 && (
             <Row
               label={`Packaging (+${(packedKg - totalKg).toFixed(2)} kg)`}
-              value={formatINR(totals.packagingFee)}
-              info={`The box and packing material add real weight that ships with your order -- ${totalKg.toFixed(2)} kg of product becomes ${packedKg.toFixed(2)} kg once packed (+${(packedKg - totalKg).toFixed(2)} kg). Since shipping is priced by weight, that extra weight adds ${formatINR(totals.packagingFee)} to the shipping cost.`}
+              value={fmt(totals.packagingFee)}
+              info={`The box and packing material add real weight that ships with your order -- ${totalKg.toFixed(2)} kg of product becomes ${packedKg.toFixed(2)} kg once packed (+${(packedKg - totalKg).toFixed(2)} kg). Since shipping is priced by weight, that extra weight adds ${fmt(totals.packagingFee)} to the shipping cost.`}
             />
           )}
           {intl && (
@@ -416,11 +512,11 @@ export default function Checkout() {
           )}
           <Row
             label="Tax"
-            value={formatINR(totals.tax)}
+            value={fmt(totals.tax)}
             info={`${((Number(config?.taxRate) || 0) * 100).toFixed(0)}% of the subtotal.`}
           />
           <Divider sx={{ my: 1.25, borderStyle: 'dashed', borderColor: H.inputBorder }} />
-          <Row label="Total" value={formatINR(totals.total)} bold />
+          <Row label="Total" value={fmt(totals.total)} bold />
           <Box sx={{ mt: 2 }}>
             <Chip color="secondary" label="Payment: Cash / coordinated payment" />
           </Box>
@@ -437,9 +533,9 @@ export default function Checkout() {
           )}
           <Button
             fullWidth variant="contained" size="large" sx={{ mt: 2.5, py: 1.4, fontSize: '1rem' }}
-            onClick={placeOrder} disabled={placing || !emailVerified}
+            onClick={placeOrder} disabled={placing || !emailVerified || usZipInvalidForStore}
           >
-            {placing ? 'Placing order…' : `Place order · ${formatINR(totals.total)}`}
+            {placing ? 'Placing order…' : `Place order · ${fmt(totals.total)}`}
           </Button>
         </Paper>
       </Box>

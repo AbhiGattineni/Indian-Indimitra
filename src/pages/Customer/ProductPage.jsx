@@ -14,7 +14,10 @@ import { HERITAGE as H } from '../../theme';
 import { db } from '../../firebase/config';
 import { getStore } from '../../firebase/db';
 import { useCartStore } from '../../store/useCartStore';
-import { formatINR, customerPrice } from '../../lib/calculations';
+import { useStoreSelection } from '../../store/useStoreSelection';
+import { formatMoney, customerPrice } from '../../lib/calculations';
+import { isUsGroceryStore, storeCurrency } from '../../lib/constants';
+import { storeServesZip } from '../../lib/usGrocery';
 import { placeholderImage } from '../../lib/placeholder';
 import ProductImageGallery from '../../components/ProductImageGallery';
 import { productImages } from '../../lib/productImages';
@@ -24,6 +27,7 @@ export default function ProductPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const addItem = useCartStore((s) => s.addItem);
+  const { usZipCode, openSwitcher } = useStoreSelection();
   const [product, setProduct] = useState(null);
   const [store, setStore] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,10 +40,17 @@ export default function ProductPage() {
       if (snap.exists()) {
         const p = { id: snap.id, ...snap.data() };
         setProduct(p);
-        if (p.storeId) setStore(await getStore(p.storeId));
+        if (p.storeId) {
+          const st = await getStore(p.storeId);
+          setStore(st);
+          if (st && isUsGroceryStore(st) && !storeServesZip(st, usZipCode)) {
+            openSwitcher(true, { view: 'us', pendingStore: st });
+          }
+        }
       }
       setLoading(false);
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   if (loading) {
@@ -62,8 +73,16 @@ export default function ProductPage() {
     );
   }
 
+  const currency = storeCurrency(store);
+  const needsUsZipVerify = Boolean(store && isUsGroceryStore(store) && !storeServesZip(store, usZipCode));
+
   const handleConfirm = ({ grams, qty, instructions }) => {
-    addItem(product.storeId, store?.name || '', product, grams, qty, instructions);
+    if (needsUsZipVerify) {
+      openSwitcher(true, { view: 'us', pendingStore: store });
+      return;
+    }
+    const unitType = product.unitType || 'weight';
+    addItem(product.storeId, store?.name || '', product, unitType === 'piece' ? 1 : grams, qty, instructions, currency);
     setToast(true);
   };
   const soldOut = !product.quantity;
@@ -99,7 +118,7 @@ export default function ProductPage() {
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 2 }}>
             <Typography sx={{ color: H.terracotta.main, fontWeight: 700, fontSize: { xs: '1.6rem', md: '1.9rem' }, fontVariantNumeric: 'tabular-nums' }}>
-              {formatINR(customerPrice(product))}
+              {formatMoney(customerPrice(product), currency)}
             </Typography>
             <Typography color="text.secondary">per {product.unit}</Typography>
           </Box>
@@ -114,20 +133,38 @@ export default function ProductPage() {
           {product.description && (
             <Typography color="text.secondary" sx={{ my: 2.5, lineHeight: 1.7 }}>{product.description}</Typography>
           )}
+          {needsUsZipVerify && (
+            <Alert severity="info" sx={{ mt: 2 }}>
+              Please verify your US ZIP / PIN code to confirm <strong>{store?.name}</strong> delivers to your address.
+            </Alert>
+          )}
           <Divider sx={{ my: 2.5 }} />
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
             <Button
-              variant="contained" size="large" onClick={() => setDialogOpen(true)} disabled={soldOut}
+              variant="contained" size="large"
+              onClick={() => {
+                if (needsUsZipVerify) openSwitcher(true, { view: 'us', pendingStore: store });
+                else if ((product.unitType || 'weight') === 'piece') {
+                  addItem(product.storeId, store?.name || '', product, 1, 1, '', currency);
+                  setToast(true);
+                } else {
+                  setDialogOpen(true);
+                }
+              }}
+              disabled={soldOut}
               startIcon={<ShoppingBagOutlinedIcon />} sx={{ flex: { xs: '1 1 100%', sm: '0 0 auto' } }}
             >
-              {soldOut ? 'Currently unavailable' : 'Add to cart'}
+              {soldOut ? 'Currently unavailable' : (needsUsZipVerify ? 'Verify US ZIP to order' : 'Add to cart')}
             </Button>
             <Button variant="outlined" color="primary" size="large" onClick={() => navigate('/cart')} sx={{ flex: { xs: '1 1 100%', sm: '0 0 auto' } }}>
               Go to cart
             </Button>
           </Box>
           <Box sx={{ mt: 3, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
-            {['Trusted local maker', 'Carefully packed', 'India & USA delivery'].map((t) => (
+            {(isUsGroceryStore(store)
+              ? ['Local US store', 'Freshly packed', 'Verified ZIP delivery']
+              : ['Trusted local maker', 'Carefully packed', 'India & USA delivery']
+            ).map((t) => (
               <Box key={t} sx={{ textAlign: 'center', p: 1.25, border: `1px solid ${H.hairline}`, borderRadius: 1.5, bgcolor: H.cream, fontSize: '0.78rem', fontWeight: 600, color: H.umber }}>
                 {t}
               </Box>

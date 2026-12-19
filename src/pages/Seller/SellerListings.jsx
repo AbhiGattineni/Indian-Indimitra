@@ -16,8 +16,10 @@ import {
 import ProductImagesField from '../../components/ProductImagesField';
 import { productImages, imageFields } from '../../lib/productImages';
 import StaffProductGrid, { ProductViewToggle, useProductViewMode } from '../../components/StaffProductGrid';
-import { formatINR, effectiveMargin } from '../../lib/calculations';
-import { PRODUCT_STATUS, UNIT_TYPES, unitTypeShortLabel } from '../../lib/constants';
+import { formatMoney, effectiveMargin } from '../../lib/calculations';
+import {
+  PRODUCT_STATUS, UNIT_TYPES, unitTypeShortLabel, isUsGroceryStore, storeCurrency, currencySymbol,
+} from '../../lib/constants';
 
 const EMPTY = {
   name: '', description: '', categoryId: '', unitType: 'weight', price: 0, margin: 0,
@@ -74,7 +76,7 @@ export default function SellerListings({ storeOverride }) {
 
   const save = async () => {
     if (!form.name || !form.categoryId) { setError('Name and category are required.'); return; }
-    if (form.unitType !== 'weight' && !(Number(form.weightPerUnitKg) > 0)) {
+    if (!isUsGroceryStore(store) && form.unitType !== 'weight' && !(Number(form.weightPerUnitKg) > 0)) {
       setError(`Shipping weight per ${unitTypeShortLabel(form.unitType)} is required for a ${form.unitType} product.`);
       return;
     }
@@ -109,6 +111,8 @@ export default function SellerListings({ storeOverride }) {
   }
 
   const filtered = products.filter((p) => p.name?.toLowerCase().includes(search.toLowerCase()));
+  const cur = storeCurrency(store);
+  const sym = currencySymbol(cur);
 
   return (
     <Box>
@@ -130,7 +134,7 @@ export default function SellerListings({ storeOverride }) {
       </Box>
 
       {view === 'grid' ? (
-        <StaffProductGrid products={filtered} onEdit={openEdit} onDelete={remove} />
+        <StaffProductGrid products={filtered} onEdit={openEdit} onDelete={remove} currencyByStoreId={store ? { [store.id]: cur } : undefined} />
       ) : (
         <TableContainer>
           <Table>
@@ -171,7 +175,7 @@ export default function SellerListings({ storeOverride }) {
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>{p.name}</Typography>
                     </Box>
                   </TableCell>
-                  <TableCell align="right">{formatINR(p.price)}/{unitTypeShortLabel(p.unitType)}</TableCell>
+                  <TableCell align="right">{formatMoney(p.price, cur)}/{unitTypeShortLabel(p.unitType)}</TableCell>
                   <TableCell align="right">{p.quantity} {p.unit}</TableCell>
                   <TableCell>
                     <Chip
@@ -209,16 +213,16 @@ export default function SellerListings({ storeOverride }) {
             </TextField>
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField
-                label={`Seller price (₹/${unitTypeShortLabel(form.unitType)})`} type="number"
+                label={`Seller price (${sym}/${unitTypeShortLabel(form.unitType)})`} type="number"
                 value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} fullWidth
               />
               <TextField
-                label={`Platform margin (₹/${unitTypeShortLabel(form.unitType)})`} type="number"
+                label={`Platform margin (${sym}/${unitTypeShortLabel(form.unitType)})`} type="number"
                 value={form.margin} onChange={(e) => setForm({ ...form, margin: e.target.value })} fullWidth
                 helperText="Added to the seller price; customers see the combined price only."
               />
             </Box>
-            {form.unitType !== 'weight' && (
+            {form.unitType !== 'weight' && !isUsGroceryStore(store) && (
               <TextField
                 label={`Shipping weight per ${unitTypeShortLabel(form.unitType)} (kg)`} type="number"
                 value={form.weightPerUnitKg}

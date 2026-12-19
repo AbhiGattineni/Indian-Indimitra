@@ -16,7 +16,7 @@ import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import ShoppingCartCheckoutIcon from '@mui/icons-material/ShoppingCartCheckout';
 import { useCartStore } from '../store/useCartStore';
 import {
-  formatINR, formatSaleAmount, lineTotal as computeLineTotal, customerPrice,
+  formatMoney, formatSaleAmount, lineTotal as computeLineTotal, customerPrice,
 } from '../lib/calculations';
 import { piecesForGrams } from '../lib/pieceWeights';
 import { placeholderImage } from '../lib/placeholder';
@@ -41,7 +41,7 @@ const VOLUME_OPTIONS = [
   { amount: 1000, label: '1 L' },
 ];
 
-export default function ProductModal({ open, product, storeId, storeName, onClose }) {
+export default function ProductModal({ open, product, storeId, storeName, currency = 'INR', onClose }) {
   const addItem = useCartStore((s) => s.addItem);
   const removeItem = useCartStore((s) => s.removeItem);
   const cartItems = useCartStore((s) => s.items);
@@ -73,7 +73,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
     .sort((a, b) => (a.grams || a.milliliters || 0) - (b.grams || b.milliliters || 0));
 
   const handleAdd = () => {
-    addItem(storeId, storeName, product, isPiece ? 1 : amount, qty, instructions.trim());
+    addItem(storeId, storeName, product, isPiece ? 1 : amount, qty, instructions.trim(), currency);
     setToast(true);
     onClose();
   };
@@ -110,7 +110,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
             </Typography>
             <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
               <Typography sx={{ color: H.terracotta.main, fontWeight: 700, fontSize: { xs: '1.25rem', sm: '1.4rem' }, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
-                {formatINR(displayPrice)}
+                {formatMoney(displayPrice, currency)}
               </Typography>
               <Typography variant="caption" color="text.secondary">per {product.unit}</Typography>
             </Box>
@@ -157,7 +157,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
                     )}
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-                    <Typography variant="body2" fontWeight={600}>{formatINR(computeLineTotal(line))}</Typography>
+                    <Typography variant="body2" fontWeight={600}>{formatMoney(computeLineTotal(line), currency)}</Typography>
                     <IconButton size="small" onClick={() => removeItem(line.lineId)} aria-label="Remove from cart">
                       <DeleteOutlineIcon fontSize="small" />
                     </IconButton>
@@ -246,12 +246,12 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                 <Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                  {isPiece ? 'Each' : tierOptions.find((w) => w.amount === amount)?.label} × {qty} @ {formatINR(unitPrice)}
+                  {isPiece ? 'Each' : tierOptions.find((w) => w.amount === amount)?.label} × {qty} @ {formatMoney(unitPrice, currency)}
                 </Box>
               </Typography>
             </Box>
             <Typography sx={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700, fontSize: '1.4rem', fontVariantNumeric: 'tabular-nums' }}>
-              {formatINR(lineTotal)}
+              {formatMoney(lineTotal, currency)}
             </Typography>
           </Box>
 
@@ -264,7 +264,7 @@ export default function ProductModal({ open, product, storeId, storeName, onClos
             fullWidth
             sx={{ py: 1.3, fontSize: '1rem' }}
           >
-            {outOfStock ? 'Currently unavailable' : `Add to Cart · ${formatINR(lineTotal)}`}
+            {outOfStock ? 'Currently unavailable' : `Add to Cart · ${formatMoney(lineTotal, currency)}`}
           </Button>
         </Box>
       </Dialog>

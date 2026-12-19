@@ -4,7 +4,8 @@
 // FDM, admin) can see exactly what changed at a glance.
 import { Box, Typography, Chip } from '@mui/material';
 import { diffOrderItems } from '../lib/orderDiff';
-import { formatINR, formatSaleAmount, lineTotal } from '../lib/calculations';
+import { formatMoney, formatSaleAmount, lineTotal } from '../lib/calculations';
+import { storeCurrency } from '../lib/constants';
 
 const strike = { textDecoration: 'line-through', color: 'text.secondary' };
 
@@ -15,7 +16,7 @@ function Was({ children }) {
 // Shared row renderer — used both for an order's overall as-placed-vs-now
 // diff (below) and for each individual entry in OrderItemsEditLog, which
 // diffs one edit's before/after rather than the order's whole history.
-export function DiffRows({ rows }) {
+export function DiffRows({ rows, currency = 'INR' }) {
   return (
     <Box>
       {rows.map((row) => {
@@ -38,7 +39,7 @@ export function DiffRows({ rows }) {
                 {row.kind === 'added' && <Chip size="small" label="Added" color="success" variant="outlined" />}
                 {row.kind === 'changed' && <Chip size="small" label="Edited" color="warning" variant="outlined" />}
                 {row.kind !== 'removed' && (
-                  <Typography variant="body2">{formatINR(lineTotal(row.after))}</Typography>
+                  <Typography variant="body2">{formatMoney(lineTotal(row.after), currency)}</Typography>
                 )}
               </Box>
             </Box>
@@ -65,5 +66,5 @@ export default function OrderItemsDiff({ order }) {
     ? diffOrderItems(order.originalItems, order.items || [])
     : (order.items || []).map((it) => ({ lineId: it.lineId, kind: 'unchanged', before: it, after: it }));
 
-  return <DiffRows rows={rows} />;
+  return <DiffRows rows={rows} currency={storeCurrency(order)} />;
 }

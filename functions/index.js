@@ -29,21 +29,33 @@ const EMAILJS_TEMPLATE_ID = defineString('EMAILJS_TEMPLATE_ID');
 // the store's seller and any assigned Forward Deployment Managers.
 const ADMIN_BACKUP = ['anddhensoftware@gmail.com', 'anddhenconsulting@gmail.com'];
 
-const inr = (n) =>
-  new Intl.NumberFormat('en-IN', {
+const money = (n, currency = 'INR') =>
+  new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-IN', {
     style: 'currency',
-    currency: 'INR',
+    currency: currency === 'USD' ? 'USD' : 'INR',
+    minimumFractionDigits: currency === 'USD' ? 2 : 0,
     maximumFractionDigits: 2,
   }).format(Number(n || 0));
 
+const orderCur = (order) => (order?.currency === 'USD' || order?.storeType === 'us_grocery' ? 'USD' : 'INR');
+
 const grams = (i) => Number(i.grams) || 1000;
 const weightLabel = (g) => (g >= 1000 ? `${g / 1000} kg` : `${g} g`);
+const itemUnitLabel = (i) => {
+  if (i.unitType === 'piece') return 'Each';
+  if (i.unitType === 'volume') {
+    const ml = Number(i.milliliters) || 1000;
+    return ml >= 1000 ? `${ml / 1000} L` : `${ml} ml`;
+  }
+  return weightLabel(grams(i));
+};
 
-function itemsText(items = []) {
+function itemsText(items = [], currency = 'INR') {
   return items
     .map((i) => {
-      const total = i.lineTotal ?? i.price * (grams(i) / 1000) * i.qty;
-      return `  - ${i.name} (${weightLabel(grams(i))}) x ${i.qty}  =  ${inr(total)}`;
+      const unitFactor = i.unitType === 'piece' ? 1 : ((Number(i.unitType === 'volume' ? i.milliliters : i.grams) || 1000) / 1000);
+      const total = i.lineTotal ?? i.price * unitFactor * i.qty;
+      return `  - ${i.name} (${itemUnitLabel(i)}) x ${i.qty}  =  ${money(total, currency)}`;
     })
     .join('\n');
 }
@@ -60,6 +72,7 @@ function fullAddress(order) {
 // and `order_details` are overridden per message.
 function baseParams(order, orderId, customerEmail) {
   const a = order.shippingAddress || {};
+  const cur = orderCur(order);
   return {
     order_id: orderId,
     order_short_id: orderId.slice(0, 6),
@@ -67,7 +80,7 @@ function baseParams(order, orderId, customerEmail) {
     customer_email: customerEmail || '',
     customer_phone: a.phone || '',
     payment_method: paymentLabel(order.paymentMethod),
-    order_total: inr(order.total),
+    order_total: money(order.total, cur),
     delivery_address: fullAddress(order),
   };
 }
@@ -75,16 +88,17 @@ function baseParams(order, orderId, customerEmail) {
 // The full operations-facing summary (includes customer contact + margins).
 function operatorDetails(order, orderId, customerEmail) {
   const a = order.shippingAddress || {};
+  const cur = orderCur(order);
   return [
     `New order #${orderId.slice(0, 6)} placed at ${order.storeName || 'the store'}.`,
     '',
     'Items:',
-    itemsText(order.items),
+    itemsText(order.items, cur),
     '',
-    `Subtotal:  ${inr(order.subtotal)}`,
-    `Shipping:  ${inr(order.shippingFee)}`,
-    `Tax:       ${inr(order.taxAmount)}`,
-    `Total:     ${inr(order.total)}`,
+    `Subtotal:  ${money(order.subtotal, cur)}`,
+    `Shipping:  ${money(order.shippingFee, cur)}`,
+    `Tax:       ${money(order.taxAmount, cur)}`,
+    `Total:     ${money(order.total, cur)}`,
     `Payment:   ${paymentLabel(order.paymentMethod)}`,
     '',
     'Customer:',
@@ -98,11 +112,12 @@ function operatorDetails(order, orderId, customerEmail) {
 
 // Customer-facing order summary block (no internal margins/contact dump).
 function customerSummary(order, orderId) {
+  const cur = orderCur(order);
   return [
     'Order summary:',
-    itemsText(order.items),
+    itemsText(order.items, cur),
     '',
-    `Total:     ${inr(order.total)}`,
+    `Total:     ${money(order.total, cur)}`,
     `Payment:   ${paymentLabel(order.paymentMethod)}`,
     `Delivery:  ${fullAddress(order)}`,
     '',

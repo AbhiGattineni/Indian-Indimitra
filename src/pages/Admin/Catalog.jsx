@@ -11,17 +11,26 @@ import SearchIcon from '@mui/icons-material/Search';
 import AddIcon from '@mui/icons-material/Add';
 import CategoryIcon from '@mui/icons-material/Category';
 import ViewCarouselIcon from '@mui/icons-material/ViewCarousel';
+import { writeBatch, doc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../../firebase/config';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useStoreSelection } from '../../store/useStoreSelection';
 import {
   listStores, updateStore, createStore, getUserByEmail, addPendingStoreOwner, setUserRole, listUsersByRole,
   listAllProducts, listAllCategories, createProduct, updateProduct, deleteProduct,
 } from '../../firebase/db';
-import { formatINR, effectiveMargin } from '../../lib/calculations';
+import { formatMoney, effectiveMargin } from '../../lib/calculations';
 import {
   PRODUCT_STATUS, STORE_STATUS, ROLES, UNIT_TYPES, unitTypeShortLabel,
+  STORE_TYPES, STORE_TYPE_LABELS, storeTypeOf, isUsGroceryStore, storeCurrency, currencySymbol,
 } from '../../lib/constants';
+import {
+  normalizeUsZip, parseServiceableZips, formatServiceableZips,
+} from '../../lib/usGrocery';
 import PackagingChartEditor from '../../components/PackagingChartEditor';
 import StoreCategoriesEditor from '../../components/StoreCategoriesEditor';
 import StoreBannersEditor from '../../components/StoreBannersEditor';
+import AddressAutocomplete from '../../components/AddressAutocomplete';
 import {
   slugify, storeSlug, storeUrl, slugProblem,
 } from '../../lib/storeLinks';
@@ -52,6 +61,7 @@ export default function Catalog() {
   }
 
   const storeNameById = Object.fromEntries(stores.map((s) => [s.id, s.name]));
+  const currencyByStoreId = Object.fromEntries(stores.map((s) => [s.id, storeCurrency(s)]));
 
   return (
     <Box>
@@ -64,7 +74,8 @@ export default function Catalog() {
       {tab === 'stores' && <StoresTab stores={stores} onSaved={load} />}
       {tab === 'products' && (
         <ProductsTab
-          products={products} categories={categories} stores={stores} storeNameById={storeNameById} onSaved={load}
+          products={products} categories={categories} stores={stores}
+          storeNameById={storeNameById} currencyByStoreId={currencyByStoreId} onSaved={load}
         />
       )}
     </Box>
@@ -104,13 +115,18 @@ function FdmAssignSelect({ idPrefix, fdms, value, onChange }) {
 }
 
 const EMPTY_STORE = {
+  storeType: STORE_TYPES.INDIAN_PRODUCTS,
   name: '', description: '', pickupAddress: '', shippingFlatFee: 0, freeShippingThreshold: 0,
+  baseZip: '', serviceableZipsText: '', sortPriority: 100,
   approvalStatus: STORE_STATUS.PENDING, fdmUids: [], slug: '',
 };
 
 const EMPTY_NEW_STORE = {
+  storeType: STORE_TYPES.INDIAN_PRODUCTS,
   ownerEmail: '', name: '', description: '', pickupAddress: '',
-  shippingFlatFee: 0, freeShippingThreshold: 0, fdmUids: [],
+  shippingFlatFee: 0, freeShippingThreshold: 0,
+  baseZip: '', serviceableZipsText: '', sortPriority: 100,
+  fdmUids: [],
 };
 
 function StoresTab({ stores, onSaved }) {
@@ -126,12 +142,95 @@ function StoresTab({ stores, onSaved }) {
   const [addSaving, setAddSaving] = useState(false);
   const [addError, setAddError] = useState('');
   const [fdms, setFdms] = useState([]);
+  const [seeding, setSeeding] = useState(false);
+  const [seedMsg, setSeedMsg] = useState('');
+  const [seedTarget, setSeedTarget] = useState('');
+  const adminUser = useAuthStore((s) => s.user);
+  const refreshGlobalStores = useStoreSelection((s) => s.refreshStores);
+
+  // Default the test-product importer to the user's existing US Grocery store
+  // (e.g. "Indian Grocery Delivery") if one exists, otherwise to creating a new
+  // "India Cash & Carry" US Grocery store.
+  useEffect(() => {
+    if (seedTarget) return;
+    const existingUs = stores.find((s) => isUsGroceryStore(s));
+    setSeedTarget(existingUs ? existingUs.id : '__new_icc__');
+  }, [stores, seedTarget]);
+
+  const seedIndiaCashAndCarry = async () => {
+    setSeeding(true);
+    setSeedMsg('');
+    try {
+      const res = await fetch('/__seed_icc.json');
+      if (!res.ok) throw new Error('Seed payload not found');
+      const data = await res.json();
+      const batch = writeBatch(db);
+
+      let targetStoreId = seedTarget;
+      let targetOwnerUid = adminUser?.uid || '';
+      let targetLabel = '';
+
+      if (!targetStoreId || targetStoreId === '__new_icc__') {
+        const { id: defaultId, ...storeFields } = data.store;
+        targetStoreId = defaultId;
+        targetLabel = storeFields.name;
+        batch.set(doc(db, 'stores', targetStoreId), {
+          ...storeFields,
+          ownerUid: targetOwnerUid,
+          createdAt: serverTimestamp(),
+        }, { merge: true });
+      } else {
+        const existing = stores.find((s) => s.id === targetStoreId);
+        targetOwnerUid = existing?.ownerUid || targetOwnerUid;
+        targetLabel = existing?.name || targetStoreId;
+      }
+
+      for (const cat of data.categories) {
+        const scopedCatId = `${targetStoreId}_${cat.id}`;
+        batch.set(doc(db, 'categories', scopedCatId), {
+          storeId: targetStoreId,
+          name: cat.name,
+          enabled: true,
+          createdAt: serverTimestamp(),
+        }, { merge: true });
+      }
+      for (const prod of data.products) {
+        const { id: prodId, categoryId, ...prodFields } = prod;
+        const scopedProdId = `${targetStoreId}_${prodId}`;
+        const scopedCatId = `${targetStoreId}_${categoryId}`;
+        batch.set(doc(db, 'products', scopedProdId), {
+          ...prodFields,
+          categoryId: scopedCatId,
+          storeId: targetStoreId,
+          ownerUid: targetOwnerUid,
+          createdAt: serverTimestamp(),
+        }, { merge: true });
+      }
+      await batch.commit();
+      await refreshGlobalStores();
+      setSeedMsg(`Loaded ${data.categories.length} categories and ${data.products.length} India Cash & Carry test products into "${targetLabel}".`);
+      onSaved();
+    } catch (e) {
+      setSeedMsg(`Seed error: ${e.message}`);
+    } finally {
+      setSeeding(false);
+    }
+  };
 
   useEffect(() => { listUsersByRole(ROLES.FDM).then(setFdms); }, []);
 
   const openEdit = (s) => {
     setEditing(s);
-    setForm({ ...EMPTY_STORE, ...s, fdmUids: s.fdmUids || [], slug: storeSlug(s) });
+    setForm({
+      ...EMPTY_STORE,
+      ...s,
+      storeType: storeTypeOf(s),
+      baseZip: s.baseZip || '',
+      serviceableZipsText: formatServiceableZips(s.serviceableZips || []),
+      sortPriority: s.sortPriority ?? 100,
+      fdmUids: s.fdmUids || [],
+      slug: storeSlug(s),
+    });
     setError('');
     setOpen(true);
   };
@@ -144,8 +243,19 @@ function StoresTab({ stores, onSaved }) {
   // optionally assigns one or more FDMs to run it right away.
   const createStoreDirect = async () => {
     const email = addForm.ownerEmail.trim().toLowerCase();
+    const isUs = addForm.storeType === STORE_TYPES.US_GROCERY;
+    const parsedZips = isUs ? parseServiceableZips(addForm.serviceableZipsText) : [];
+    const normalizedBaseZip = isUs ? normalizeUsZip(addForm.baseZip) : '';
     if (!email || !addForm.name || !addForm.pickupAddress) {
       setAddError('Owner email, store name and pickup address are required.');
+      return;
+    }
+    if (isUs && addForm.baseZip.trim() && !normalizedBaseZip) {
+      setAddError('Base store ZIP code must be a valid 5-digit US ZIP code (e.g. 75035).');
+      return;
+    }
+    if (isUs && parsedZips.length === 0) {
+      setAddError('Enter at least one valid 5-digit US ZIP code that this US Grocery store delivers to.');
       return;
     }
     setAddSaving(true);
@@ -161,11 +271,16 @@ function StoresTab({ stores, onSaved }) {
       for (let n = 2; stores.some((x) => storeSlug(x) === slug); n += 1) slug = `${base}-${n}`;
       const ref = await createStore(owner ? owner.id : '', {
         slug,
+        storeType: addForm.storeType,
+        currency: isUs ? 'USD' : 'INR',
         name: addForm.name,
         description: addForm.description,
         pickupAddress: addForm.pickupAddress,
         shippingFlatFee: Number(addForm.shippingFlatFee) || 0,
         freeShippingThreshold: Number(addForm.freeShippingThreshold) || 0,
+        baseZip: normalizedBaseZip,
+        serviceableZips: parsedZips,
+        sortPriority: isUs ? (Number(addForm.sortPriority) || 100) : 100,
         images: [],
         approvalStatus: STORE_STATUS.APPROVED,
         fdmUids: addForm.fdmUids,
@@ -192,14 +307,30 @@ function StoresTab({ stores, onSaved }) {
   const save = async () => {
     const problem = slugProblem(form.slug, stores, editing.id);
     if (problem) { setError(`Store link: ${problem}`); return; }
+    const isUs = form.storeType === STORE_TYPES.US_GROCERY;
+    const parsedZips = isUs ? parseServiceableZips(form.serviceableZipsText) : [];
+    const normalizedBaseZip = isUs ? normalizeUsZip(form.baseZip) : '';
+    if (isUs && form.baseZip.trim() && !normalizedBaseZip) {
+      setError('Base store ZIP code must be a valid 5-digit US ZIP code (e.g. 75035).');
+      return;
+    }
+    if (isUs && form.approvalStatus === STORE_STATUS.APPROVED && parsedZips.length === 0) {
+      setError('Enter at least one valid 5-digit US ZIP code that this US Grocery store delivers to.');
+      return;
+    }
     try {
       await updateStore(editing.id, {
         slug: form.slug,
+        storeType: form.storeType,
+        currency: isUs ? 'USD' : 'INR',
         name: form.name,
         description: form.description,
         pickupAddress: form.pickupAddress,
         shippingFlatFee: Number(form.shippingFlatFee) || 0,
         freeShippingThreshold: Number(form.freeShippingThreshold) || 0,
+        baseZip: normalizedBaseZip,
+        serviceableZips: parsedZips,
+        sortPriority: isUs ? (Number(form.sortPriority) || 100) : 100,
         approvalStatus: form.approvalStatus,
         fdmUids: form.fdmUids,
       });
@@ -212,7 +343,28 @@ function StoresTab({ stores, onSaved }) {
 
   return (
     <>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 2 }}>
+      {seedMsg && <Alert severity={seedMsg.startsWith('Seed error') ? 'error' : 'success'} sx={{ mb: 2 }}>{seedMsg}</Alert>}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.5, mb: 2, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <TextField
+            select
+            size="small"
+            label="Import ICC test catalog into"
+            value={seedTarget || '__new_icc__'}
+            onChange={(e) => setSeedTarget(e.target.value)}
+            sx={{ minWidth: 260 }}
+          >
+            {stores.map((s) => (
+              <MenuItem key={s.id} value={s.id}>
+                {s.name} ({isUsGroceryStore(s) ? 'US Grocery $' : 'Indian ₹'})
+              </MenuItem>
+            ))}
+            <MenuItem value="__new_icc__">+ Create new US store: India Cash &amp; Carry (Bay Area ZIPs)</MenuItem>
+          </TextField>
+          <Button variant="outlined" onClick={seedIndiaCashAndCarry} disabled={seeding}>
+            {seeding ? 'Loading 139 products…' : 'Load 139 ICC Test Products'}
+          </Button>
+        </Box>
         <Button variant="contained" startIcon={<AddIcon />} onClick={openAdd}>Add store</Button>
       </Box>
 
@@ -221,6 +373,7 @@ function StoresTab({ stores, onSaved }) {
           <TableHead>
             <TableRow>
               <TableCell>Name</TableCell>
+              <TableCell>Business type</TableCell>
               <TableCell>Pickup address</TableCell>
               <TableCell align="right">Flat shipping</TableCell>
               <TableCell align="right">Free-ship over</TableCell>
@@ -229,12 +382,24 @@ function StoresTab({ stores, onSaved }) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {stores.map((s) => (
+            {stores.map((s) => {
+              const isUs = isUsGroceryStore(s);
+              const cur = storeCurrency(s);
+              const zipCount = Array.isArray(s.serviceableZips) ? s.serviceableZips.length : 0;
+              return (
               <TableRow key={s.id}>
                 <TableCell>{s.name}</TableCell>
+                <TableCell>
+                  <Chip
+                    size="small"
+                    color={isUs ? 'info' : 'default'}
+                    variant="outlined"
+                    label={isUs ? `US Grocery ($) · ${zipCount} ZIPs` : 'Indian Products (₹)'}
+                  />
+                </TableCell>
                 <TableCell>{s.pickupAddress}</TableCell>
-                <TableCell align="right">{formatINR(s.shippingFlatFee)}</TableCell>
-                <TableCell align="right">{formatINR(s.freeShippingThreshold)}</TableCell>
+                <TableCell align="right">{formatMoney(s.shippingFlatFee, cur)}</TableCell>
+                <TableCell align="right">{formatMoney(s.freeShippingThreshold, cur)}</TableCell>
                 <TableCell><Chip size="small" label={s.approvalStatus} /></TableCell>
                 <TableCell align="right">
                   <IconButton onClick={() => openEdit(s)}><EditIcon /></IconButton>
@@ -252,7 +417,8 @@ function StoresTab({ stores, onSaved }) {
                   </IconButton>
                 </TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>
@@ -261,6 +427,13 @@ function StoresTab({ stores, onSaved }) {
         <DialogTitle>Edit store</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              select label="Business type" value={form.storeType}
+              onChange={(e) => setForm({ ...form, storeType: e.target.value })}
+            >
+              <MenuItem value={STORE_TYPES.INDIAN_PRODUCTS}>{STORE_TYPE_LABELS.indian_products} (₹ INR)</MenuItem>
+              <MenuItem value={STORE_TYPES.US_GROCERY}>{STORE_TYPE_LABELS.us_grocery} ($ USD)</MenuItem>
+            </TextField>
             <TextField label="Name" value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <TextField
@@ -273,14 +446,70 @@ function StoresTab({ stores, onSaved }) {
             />
             <TextField label="Description" multiline rows={2} value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            <TextField label="Pickup address" value={form.pickupAddress}
-              onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })} />
+            <AddressAutocomplete
+              label="Pickup / store address (Google Search)"
+              value={form.pickupAddress}
+              countryCode={form.storeType === STORE_TYPES.US_GROCERY ? 'US' : 'IN'}
+              onChangeText={(pickupAddress) => setForm((f) => ({ ...f, pickupAddress }))}
+              onSelectPlace={(parsed) => {
+                const zip = normalizeUsZip(parsed.pincode);
+                setForm((f) => ({
+                  ...f,
+                  pickupAddress: parsed.formattedAddress || [parsed.line, parsed.city, parsed.pincode].filter(Boolean).join(', '),
+                  ...(f.storeType === STORE_TYPES.US_GROCERY && zip
+                    ? {
+                        baseZip: f.baseZip || zip,
+                        serviceableZipsText: f.serviceableZipsText.trim() ? f.serviceableZipsText : zip,
+                      }
+                    : {}),
+                }));
+              }}
+              helperText="Start typing and pick the store address from Google suggestions."
+            />
             <Box sx={{ display: 'flex', gap: 2 }}>
-              <TextField label="Flat shipping fee (₹)" type="number" value={form.shippingFlatFee}
-                onChange={(e) => setForm({ ...form, shippingFlatFee: e.target.value })} fullWidth />
-              <TextField label="Free shipping over (₹)" type="number" value={form.freeShippingThreshold}
-                onChange={(e) => setForm({ ...form, freeShippingThreshold: e.target.value })} fullWidth />
+              <TextField
+                label={form.storeType === STORE_TYPES.US_GROCERY ? 'Local delivery fee ($)' : 'Flat shipping fee (₹)'}
+                type="number" value={form.shippingFlatFee}
+                onChange={(e) => setForm({ ...form, shippingFlatFee: e.target.value })} fullWidth
+              />
+              <TextField
+                label={form.storeType === STORE_TYPES.US_GROCERY ? 'Free delivery over ($)' : 'Free shipping over (₹)'}
+                type="number" value={form.freeShippingThreshold}
+                onChange={(e) => setForm({ ...form, freeShippingThreshold: e.target.value })} fullWidth
+              />
             </Box>
+            {form.storeType === STORE_TYPES.US_GROCERY && (
+              <>
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                  <TextField
+                    label="Store base US ZIP code"
+                    placeholder="e.g. 75035"
+                    value={form.baseZip}
+                    onChange={(e) => setForm({ ...form, baseZip: e.target.value })}
+                    helperText="Used to sort matching stores nearest-first to the customer's ZIP."
+                    fullWidth
+                  />
+                  <TextField
+                    label="Sort priority (optional)"
+                    type="number"
+                    value={form.sortPriority}
+                    onChange={(e) => setForm({ ...form, sortPriority: e.target.value })}
+                    helperText="Lower = shown first (default 100)."
+                    sx={{ width: 200 }}
+                  />
+                </Box>
+                <TextField
+                  label="Serviceable 5-digit US ZIP codes"
+                  placeholder="e.g. 75035, 75034, 75024 or 75033-75036"
+                  multiline
+                  minRows={2}
+                  value={form.serviceableZipsText}
+                  onChange={(e) => setForm({ ...form, serviceableZipsText: e.target.value })}
+                  helperText={`${parseServiceableZips(form.serviceableZipsText).length} valid 5-digit US ZIP codes configured (comma, space, newline, or range like 75033-75036).`}
+                  fullWidth
+                />
+              </>
+            )}
             <TextField select label="Approval status" value={form.approvalStatus}
               onChange={(e) => setForm({ ...form, approvalStatus: e.target.value })}>
               {Object.values(STORE_STATUS).map((v) => <MenuItem key={v} value={v}>{v}</MenuItem>)}
@@ -305,6 +534,13 @@ function StoresTab({ stores, onSaved }) {
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
+              select label="Business type" value={addForm.storeType}
+              onChange={(e) => setAddForm({ ...addForm, storeType: e.target.value })}
+            >
+              <MenuItem value={STORE_TYPES.INDIAN_PRODUCTS}>{STORE_TYPE_LABELS.indian_products} (₹ INR)</MenuItem>
+              <MenuItem value={STORE_TYPES.US_GROCERY}>{STORE_TYPE_LABELS.us_grocery} ($ USD)</MenuItem>
+            </TextField>
+            <TextField
               label="Owner's email" value={addForm.ownerEmail}
               onChange={(e) => setAddForm({ ...addForm, ownerEmail: e.target.value })}
               helperText="No account needed yet: the store links to them when they first sign in with this email."
@@ -313,14 +549,70 @@ function StoresTab({ stores, onSaved }) {
               onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} />
             <TextField label="Description" multiline rows={2} value={addForm.description}
               onChange={(e) => setAddForm({ ...addForm, description: e.target.value })} />
-            <TextField label="Pickup address" value={addForm.pickupAddress}
-              onChange={(e) => setAddForm({ ...addForm, pickupAddress: e.target.value })} />
+            <AddressAutocomplete
+              label="Pickup / store address (Google Search)"
+              value={addForm.pickupAddress}
+              countryCode={addForm.storeType === STORE_TYPES.US_GROCERY ? 'US' : 'IN'}
+              onChangeText={(pickupAddress) => setAddForm((f) => ({ ...f, pickupAddress }))}
+              onSelectPlace={(parsed) => {
+                const zip = normalizeUsZip(parsed.pincode);
+                setAddForm((f) => ({
+                  ...f,
+                  pickupAddress: parsed.formattedAddress || [parsed.line, parsed.city, parsed.pincode].filter(Boolean).join(', '),
+                  ...(f.storeType === STORE_TYPES.US_GROCERY && zip
+                    ? {
+                        baseZip: f.baseZip || zip,
+                        serviceableZipsText: f.serviceableZipsText.trim() ? f.serviceableZipsText : zip,
+                      }
+                    : {}),
+                }));
+              }}
+              helperText="Start typing and pick the store address from Google suggestions."
+            />
             <Box sx={{ display: 'flex', gap: 2 }}>
-              <TextField label="Flat shipping fee (₹)" type="number" value={addForm.shippingFlatFee}
-                onChange={(e) => setAddForm({ ...addForm, shippingFlatFee: e.target.value })} fullWidth />
-              <TextField label="Free shipping over (₹)" type="number" value={addForm.freeShippingThreshold}
-                onChange={(e) => setAddForm({ ...addForm, freeShippingThreshold: e.target.value })} fullWidth />
+              <TextField
+                label={addForm.storeType === STORE_TYPES.US_GROCERY ? 'Local delivery fee ($)' : 'Flat shipping fee (₹)'}
+                type="number" value={addForm.shippingFlatFee}
+                onChange={(e) => setAddForm({ ...addForm, shippingFlatFee: e.target.value })} fullWidth
+              />
+              <TextField
+                label={addForm.storeType === STORE_TYPES.US_GROCERY ? 'Free delivery over ($)' : 'Free shipping over (₹)'}
+                type="number" value={addForm.freeShippingThreshold}
+                onChange={(e) => setAddForm({ ...addForm, freeShippingThreshold: e.target.value })} fullWidth
+              />
             </Box>
+            {addForm.storeType === STORE_TYPES.US_GROCERY && (
+              <>
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                  <TextField
+                    label="Store base US ZIP code"
+                    placeholder="e.g. 75035"
+                    value={addForm.baseZip}
+                    onChange={(e) => setAddForm({ ...addForm, baseZip: e.target.value })}
+                    helperText="Used to sort matching stores nearest-first to the customer's ZIP."
+                    fullWidth
+                  />
+                  <TextField
+                    label="Sort priority (optional)"
+                    type="number"
+                    value={addForm.sortPriority}
+                    onChange={(e) => setAddForm({ ...addForm, sortPriority: e.target.value })}
+                    helperText="Lower = shown first (default 100)."
+                    sx={{ width: 200 }}
+                  />
+                </Box>
+                <TextField
+                  label="Serviceable 5-digit US ZIP codes"
+                  placeholder="e.g. 75035, 75034, 75024 or 75033-75036"
+                  multiline
+                  minRows={2}
+                  value={addForm.serviceableZipsText}
+                  onChange={(e) => setAddForm({ ...addForm, serviceableZipsText: e.target.value })}
+                  helperText={`${parseServiceableZips(addForm.serviceableZipsText).length} valid 5-digit US ZIP codes configured (comma, space, newline, or range like 75033-75036).`}
+                  fullWidth
+                />
+              </>
+            )}
             <FdmAssignSelect
               idPrefix="add-store"
               fdms={fdms}
@@ -398,7 +690,7 @@ const EMPTY_NEW_PRODUCT = {
   status: PRODUCT_STATUS.ACTIVE, warning: '', images: [],
 };
 
-function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
+function ProductsTab({ products, categories, stores, storeNameById, currencyByStoreId, onSaved }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_PRODUCT);
@@ -440,7 +732,8 @@ function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
       setAddError('Store, name and category are required.');
       return;
     }
-    if (addForm.unitType !== 'weight' && !(Number(addForm.weightPerUnitKg) > 0)) {
+    const targetStore = stores.find((s) => s.id === addForm.storeId);
+    if (!isUsGroceryStore(targetStore) && addForm.unitType !== 'weight' && !(Number(addForm.weightPerUnitKg) > 0)) {
       setAddError(`Shipping weight per ${unitTypeShortLabel(addForm.unitType)} is required for a ${addForm.unitType} product.`);
       return;
     }
@@ -475,7 +768,8 @@ function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
 
   const save = async () => {
     if (!form.name || !form.categoryId) { setError('Name and category are required.'); return; }
-    if (form.unitType !== 'weight' && !(Number(form.weightPerUnitKg) > 0)) {
+    const editingStore = stores.find((s) => s.id === editing?.storeId);
+    if (!isUsGroceryStore(editingStore) && form.unitType !== 'weight' && !(Number(form.weightPerUnitKg) > 0)) {
       setError(`Shipping weight per ${unitTypeShortLabel(form.unitType)} is required for a ${form.unitType} product.`);
       return;
     }
@@ -535,7 +829,8 @@ function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
 
       {view === 'grid' ? (
         <StaffProductGrid
-          products={filtered} onEdit={openEdit} onDelete={remove} storeNameById={storeNameById}
+          products={filtered} onEdit={openEdit} onDelete={remove}
+          storeNameById={storeNameById} currencyByStoreId={currencyByStoreId}
         />
       ) : (
         <TableContainer>
@@ -561,7 +856,7 @@ function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
                   </TableCell>
                   <TableCell>{p.name}</TableCell>
                   <TableCell>{storeNameById[p.storeId] || p.storeId}</TableCell>
-                  <TableCell align="right">{formatINR(p.price)}/{unitTypeShortLabel(p.unitType)}</TableCell>
+                  <TableCell align="right">{formatMoney(p.price, currencyByStoreId[p.storeId])}/{unitTypeShortLabel(p.unitType)}</TableCell>
                   <TableCell align="right">{p.quantity} {p.unit}</TableCell>
                   <TableCell>
                     <Chip
@@ -601,16 +896,16 @@ function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
             </TextField>
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField
-                label={`Seller price (₹/${unitTypeShortLabel(form.unitType)})`} type="number"
+                label={`Seller price (${currencySymbol(currencyByStoreId[editing?.storeId])}/${unitTypeShortLabel(form.unitType)})`} type="number"
                 value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} fullWidth
               />
               <TextField
-                label={`Platform margin (₹/${unitTypeShortLabel(form.unitType)})`} type="number"
+                label={`Platform margin (${currencySymbol(currencyByStoreId[editing?.storeId])}/${unitTypeShortLabel(form.unitType)})`} type="number"
                 value={form.margin} onChange={(e) => setForm({ ...form, margin: e.target.value })} fullWidth
                 helperText="Added to seller price; customers see the combined price only."
               />
             </Box>
-            {form.unitType !== 'weight' && (
+            {form.unitType !== 'weight' && !isUsGroceryStore(stores.find((s) => s.id === editing?.storeId)) && (
               <TextField
                 label={`Shipping weight per ${unitTypeShortLabel(form.unitType)} (kg)`} type="number"
                 value={form.weightPerUnitKg}
@@ -682,16 +977,16 @@ function ProductsTab({ products, categories, stores, storeNameById, onSaved }) {
             </TextField>
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField
-                label={`Seller price (₹/${unitTypeShortLabel(addForm.unitType)})`} type="number"
+                label={`Seller price (${currencySymbol(currencyByStoreId[addForm.storeId])}/${unitTypeShortLabel(addForm.unitType)})`} type="number"
                 value={addForm.price} onChange={(e) => setAddForm({ ...addForm, price: e.target.value })} fullWidth
               />
               <TextField
-                label={`Platform margin (₹/${unitTypeShortLabel(addForm.unitType)})`} type="number"
+                label={`Platform margin (${currencySymbol(currencyByStoreId[addForm.storeId])}/${unitTypeShortLabel(addForm.unitType)})`} type="number"
                 value={addForm.margin} onChange={(e) => setAddForm({ ...addForm, margin: e.target.value })} fullWidth
                 helperText="Added to seller price; customers see the combined price only."
               />
             </Box>
-            {addForm.unitType !== 'weight' && (
+            {addForm.unitType !== 'weight' && !isUsGroceryStore(stores.find((s) => s.id === addForm.storeId)) && (
               <TextField
                 label={`Shipping weight per ${unitTypeShortLabel(addForm.unitType)} (kg)`} type="number"
                 value={addForm.weightPerUnitKg}

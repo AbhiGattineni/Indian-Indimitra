@@ -127,3 +127,17 @@ export function formatINR(amount) {
     maximumFractionDigits: 2,
   }).format(Number(amount || 0));
 }
+
+export function formatUSD(amount) {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(amount || 0));
+}
+
+// Currency-aware formatter: USD ($) for US Grocery stores/orders, INR (₹) default.
+export function formatMoney(amount, currency = 'INR') {
+  return currency === 'USD' ? formatUSD(amount) : formatINR(amount);
+}

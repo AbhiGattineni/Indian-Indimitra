@@ -19,11 +19,11 @@ import {
 } from '../firebase/db';
 import {
   lineTotal, cartSubtotal, cartWeightKg, sellerSubtotal, shippingFee, taxAmount, commissionAmount,
-  customerPrice, formatINR,
+  customerPrice, formatMoney,
 } from '../lib/calculations';
 import { isDomestic, internationalShipping, packedWeightKg } from '../lib/shipping';
 import { useAuthStore } from '../store/useAuthStore';
-import { ROLES, unitTypeShortLabel } from '../lib/constants';
+import { ROLES, unitTypeShortLabel, isUsGroceryStore, storeCurrency } from '../lib/constants';
 import InfoTip from './InfoTip';
 
 const WEIGHT_OPTIONS = [
@@ -118,14 +118,17 @@ export default function EditOrderDialog({ order, onClose, onSaved }) {
     setAddQty(1);
   };
 
-  const country = order.shippingAddress?.country || 'IN';
+  const isUsGrocery = isUsGroceryStore(store) || isUsGroceryStore(order);
+  const currency = storeCurrency(store || order);
+  const fmt = (n) => formatMoney(n, currency);
+  const country = order.shippingAddress?.country || (isUsGrocery ? 'US' : 'IN');
   const withTotals = items.map((it) => ({ ...it, lineTotal: lineTotal(it) }));
   const subtotal = +cartSubtotal(withTotals).toFixed(2);
   const sellerSub = +sellerSubtotal(withTotals).toFixed(2);
   const margin = +(subtotal - sellerSub).toFixed(2);
   const totalKg = cartWeightKg(withTotals);
   const packedKg = packedWeightKg(totalKg, store?.packagingChart);
-  const intl = !isDomestic(country);
+  const intl = !isUsGrocery && !isDomestic(country);
   const shipping = intl
     ? internationalShipping(country, packedKg, shippingRates)
     : +shippingFee(subtotal, store).toFixed(2);
@@ -230,7 +233,7 @@ export default function EditOrderDialog({ order, onClose, onSaved }) {
                       <AddIcon fontSize="small" />
                     </IconButton>
                   </Box>
-                  <Typography variant="body2" sx={{ ml: 'auto' }}>{formatINR(lineTotal(it))}</Typography>
+                  <Typography variant="body2" sx={{ ml: 'auto' }}>{fmt(lineTotal(it))}</Typography>
                 </Box>
               </Box>
             ))}
@@ -249,7 +252,7 @@ export default function EditOrderDialog({ order, onClose, onSaved }) {
               >
                 {addableProducts.map((p) => (
                   <MenuItem key={p.id} value={p.id}>
-                    {p.name} — {formatINR(customerPrice(p))}/{unitTypeShortLabel(p.unitType)}
+                    {p.name} — {fmt(customerPrice(p))}/{unitTypeShortLabel(p.unitType)}
                   </MenuItem>
                 ))}
               </TextField>
@@ -279,7 +282,7 @@ export default function EditOrderDialog({ order, onClose, onSaved }) {
                   </IconButton>
                 </Box>
                 <Typography variant="body2" sx={{ ml: 'auto' }}>
-                  {formatINR(lineTotal({
+                  {fmt(lineTotal({
                     price: customerPrice(addingProduct), unitType: addingUnitType, qty: addQty,
                     ...(addingUnitType === 'volume' ? { milliliters: addAmount } : {}),
                     ...(addingUnitType === 'weight' ? { grams: addAmount } : {}),
@@ -290,24 +293,24 @@ export default function EditOrderDialog({ order, onClose, onSaved }) {
 
             <Divider sx={{ my: 2 }} />
 
-            <Row label="Subtotal" value={formatINR(subtotal)} />
+            <Row label="Subtotal" value={fmt(subtotal)} />
             <Row
-              label={intl ? `Shipping — ${totalKg.toFixed(2)} kg` : 'Shipping'}
-              value={intl ? formatINR(baseShipping) : (shipping ? formatINR(shipping) : 'Free')}
+              label={isUsGrocery ? 'Local delivery' : (intl ? `Shipping — ${totalKg.toFixed(2)} kg` : 'Shipping')}
+              value={intl ? fmt(baseShipping) : (shipping ? fmt(shipping) : 'Free')}
             />
             {intl && packagingFee > 0 && (
               <Row
                 label={`Packaging (+${(packedKg - totalKg).toFixed(2)} kg)`}
-                value={formatINR(packagingFee)}
-                info={`The box and packing material add real weight that ships with your order -- ${totalKg.toFixed(2)} kg of product becomes ${packedKg.toFixed(2)} kg once packed (+${(packedKg - totalKg).toFixed(2)} kg). Since shipping is priced by weight, that extra weight adds ${formatINR(packagingFee)} to the shipping cost.`}
+                value={fmt(packagingFee)}
+                info={`The box and packing material add real weight that ships with your order -- ${totalKg.toFixed(2)} kg of product becomes ${packedKg.toFixed(2)} kg once packed (+${(packedKg - totalKg).toFixed(2)} kg). Since shipping is priced by weight, that extra weight adds ${fmt(packagingFee)} to the shipping cost.`}
               />
             )}
             <Row
               label="Tax"
-              value={formatINR(tax)}
+              value={fmt(tax)}
               info={`${((Number(config?.taxRate) || 0) * 100).toFixed(0)}% of the subtotal.`}
             />
-            <Row label="Total" value={formatINR(total)} bold />
+            <Row label="Total" value={fmt(total)} bold />
 
             {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
           </>

@@ -11,17 +11,20 @@ import { useNavigate } from 'react-router-dom';
 import { useCartStore } from '../../store/useCartStore';
 import { useStoreSelection } from '../../store/useStoreSelection';
 import {
-  formatINR, cartSubtotal, lineTotal, formatSaleAmount, itemUnitAmount,
+  formatMoney, cartSubtotal, lineTotal, formatSaleAmount, itemUnitAmount,
 } from '../../lib/calculations';
+import { storeCurrency } from '../../lib/constants';
 import { placeholderImage } from '../../lib/placeholder';
 import { HERITAGE as H } from '../../theme';
 
 const num = { fontVariantNumeric: 'tabular-nums' };
 
 export default function Cart() {
-  const { items, storeName, setQty, removeItem } = useCartStore();
+  const { items, storeId, storeName, currency: cartCurrency, setQty, removeItem } = useCartStore();
   const navigate = useNavigate();
-  const selectedStore = useStoreSelection((s) => s.selectedStore);
+  const { selectedStore, stores } = useStoreSelection();
+  const cartStore = stores.find((s) => s.id === storeId) || (selectedStore?.id === storeId ? selectedStore : null);
+  const currency = cartStore ? storeCurrency(cartStore) : (cartCurrency || 'INR');
   const count = items.reduce((n, i) => n + i.qty, 0);
 
   if (items.length === 0) {
@@ -76,7 +79,7 @@ export default function Cart() {
                         {formatSaleAmount(it)}
                       </Box>
                       <Typography variant="caption" color="text.secondary" sx={num}>
-                        {formatINR(it.price * itemUnitAmount(it))} each
+                        {formatMoney(it.price * itemUnitAmount(it), currency)} each
                       </Typography>
                     </Box>
                     {it.instructions && (
@@ -94,7 +97,7 @@ export default function Cart() {
                           <AddIcon sx={{ fontSize: 16 }} />
                         </IconButton>
                       </Box>
-                      <Typography sx={{ fontWeight: 700, fontSize: '1.02rem', ...num }}>{formatINR(lineTotal(it))}</Typography>
+                      <Typography sx={{ fontWeight: 700, fontSize: '1.02rem', ...num }}>{formatMoney(lineTotal(it), currency)}</Typography>
                     </Box>
                   </Box>
                 </Box>
@@ -108,7 +111,7 @@ export default function Cart() {
             <Typography variant="h6" component="h2" sx={{ mb: 2 }}>Order summary</Typography>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
               <Typography color="text.secondary" sx={num}>Items ({count})</Typography>
-              <Typography sx={{ fontWeight: 600, ...num }}>{formatINR(cartSubtotal(items))}</Typography>
+              <Typography sx={{ fontWeight: 600, ...num }}>{formatMoney(cartSubtotal(items), currency)}</Typography>
             </Box>
             {storeName && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, gap: 2 }}>
@@ -120,7 +123,7 @@ export default function Cart() {
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Typography sx={{ fontWeight: 700 }}>Subtotal</Typography>
               <Typography sx={{ fontFamily: "'Playfair Display', Georgia, serif", fontWeight: 700, fontSize: '1.45rem', ...num }}>
-                {formatINR(cartSubtotal(items))}
+                {formatMoney(cartSubtotal(items), currency)}
               </Typography>
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
