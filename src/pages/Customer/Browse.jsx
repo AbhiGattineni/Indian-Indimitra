@@ -66,7 +66,7 @@ export default function Browse() {
     if (target) {
       setLinkNotFound(false);
       if (isUsGroceryStore(target) && !storeServesZip(target, usZipCode)) {
-        openSwitcher(true, { view: 'us', pendingStore: target });
+        if (!switcherOpen) openSwitcher(true, { view: 'us', pendingStore: target });
         return;
       }
       if (target.id !== selectedStore?.id) setStore(target);
