@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="goldDP" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#B88224"/>
+      <stop offset="48%" stop-color="#EED286"/>
+      <stop offset="100%" stop-color="#C9922E"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="60" fill="#5E0F19"/>
+  <circle cx="60" cy="60" r="53" fill="none" stroke="url(#goldDP)" stroke-width="1.5" opacity="0.72"/>
+  <path d="M44 49 V41 C44 31, 76 31, 76 41 V49" fill="none" stroke="url(#goldDP)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M35 49 H85 L90 87 C90.5 91, 87 94, 83 94 H37 C33 94, 29.5 91, 30 87 Z" fill="none" stroke="#FDFBF7" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="M48 80 C50 69, 58 62, 72 59 C70 70, 62 78, 50 79 Z" fill="url(#goldDP)"/>
+  <polygon points="79,38 96,29 85,43" fill="url(#goldDP)"/>
+</svg>
