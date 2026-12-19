@@ -1,18 +1,16 @@
-// Modal to pick how & which business to shop:
-//   1. Two-box gateway ("US Grocery Delivery" vs "Indian Products Delivery")
-//   2. "Indian Products Delivery" -> lists approved Indian stores -> common flow
-//   3. "US Grocery Delivery" -> asks for 5-digit US ZIP/PIN code first, logs
-//      every entered ZIP to Firestore, checks delivery eligibility, sorts
-//      matching US stores nearest-first (with admin priority), and captures
-//      optional item requests when a ZIP isn't served yet.
-import { useEffect, useState } from 'react';
+// Modal to pick how & which business to shop — all in one single inline view
+// (no screen-swapping or back-button round-trips):
+//   - Top: Two selectable boxes ("US Grocery Delivery" & "Indian Products Delivery")
+//   - Below (inline):
+//       * "US Grocery Delivery" -> 5-digit US ZIP/PIN input + available stores
+//         (sorted nearest-first) or unserved-ZIP wishlist box right underneath.
+//       * "Indian Products Delivery" -> approved Indian stores list right underneath.
+import { useEffect, useRef, useState } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, Box, Typography, IconButton, Stack, Chip,
-  TextField, Button, Alert, InputAdornment,
+  TextField, Button, Alert, InputAdornment, Divider,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import LocalGroceryStoreOutlinedIcon from '@mui/icons-material/LocalGroceryStoreOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
@@ -39,8 +37,6 @@ function StoreRow({ store, active, onSelect, showDeliveryHint = false }) {
   if (showDeliveryHint) {
     if (freeOver > 0 && flatFee > 0) {
       deliveryHint = `${formatMoney(flatFee, currency)} delivery · Free over ${formatMoney(freeOver, currency)}`;
-    } else if (freeOver > 0 && flatFee === 0) {
-      deliveryHint = `Free local delivery`;
     } else if (flatFee > 0) {
       deliveryHint = `${formatMoney(flatFee, currency)} local delivery`;
     } else {
@@ -125,22 +121,34 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
   const { user, profile } = useAuthStore();
   const navigate = useNavigate();
 
-  const [view, setView] = useState('home'); // 'home' | 'us' | 'indian'
+  // null = neither option expanded yet (first-time landing); 'us' | 'indian' = expanded inline below
+  const [selectedType, setSelectedType] = useState(null);
   const [zipInput, setZipInput] = useState('');
   const [checkedZip, setCheckedZip] = useState('');
   const [zipError, setZipError] = useState('');
   const [wishlistInput, setWishlistInput] = useState('');
   const [wishlistSavedFor, setWishlistSavedFor] = useState('');
+  const wasOpenRef = useRef(false);
 
+  // Initialize ONLY when the modal transitions from closed -> open, so updating
+  // `usZipCode` while checking a ZIP inside the modal NEVER resets the view!
   useEffect(() => {
-    if (!open) return;
-    setView(switcherInitialView || 'home');
-    setZipInput(usZipCode || '');
-    setCheckedZip(usZipCode || '');
-    setZipError('');
-    setWishlistInput('');
-    setWishlistSavedFor('');
-  }, [open, switcherInitialView, usZipCode]);
+    if (open && !wasOpenRef.current) {
+      let initial = null;
+      if (switcherInitialView === 'us' || switcherInitialView === 'indian') {
+        initial = switcherInitialView;
+      } else if (selectedStore) {
+        initial = isUsGroceryStore(selectedStore) ? 'us' : 'indian';
+      }
+      setSelectedType(initial);
+      setZipInput(usZipCode || '');
+      setCheckedZip(usZipCode || '');
+      setZipError('');
+      setWishlistInput('');
+      setWishlistSavedFor('');
+    }
+    wasOpenRef.current = open;
+  }, [open, switcherInitialView, selectedStore, usZipCode]);
 
   const isStaff = profile?.role === ROLES.ADMIN || profile?.role === ROLES.FDM;
   const visibleStores = isStaff ? stores : stores.filter((s) => !s.internal);
@@ -168,7 +176,6 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
     }
     const normalized = normalizeUsZip(raw);
     if (!normalized) {
-      // Save whatever raw code was typed so expansion tracking never drops entries.
       logDemandEvent({
         type: 'zip_check',
         zipCode: raw.slice(0, 16),
@@ -181,14 +188,14 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
         customerEmail: user?.email || '',
       });
       setCheckedZip('');
-      setZipError('Enter a valid 5-digit US ZIP code (for example, 75035).');
+      setZipError('Enter a valid 5-digit US ZIP code (for example, 94086).');
       return;
     }
 
     setZipError('');
     setWishlistSavedFor('');
-    setUsZipCode(normalized);
     setCheckedZip(normalized);
+    setUsZipCode(normalized);
 
     const matched = getMatchingUsStoresForZip(usStores, normalized);
     const pendingMatches = pendingUsStore ? storeServesZip(pendingUsStore, normalized) : false;
@@ -205,8 +212,8 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
       customerEmail: user?.email || '',
     });
 
-    // Direct store link flow: if the verified ZIP is served by that exact US store,
-    // enter the store right away.
+    // If visitor came from a direct link to a specific US store and their ZIP
+    // is eligible for that store, take them straight into it.
     if (pendingUsStore && pendingMatches) {
       setStore(pendingUsStore);
       onClose();
@@ -243,29 +250,14 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
       disableEscapeKeyDown={mandatory}
       maxWidth="sm"
       fullWidth
+      scroll="paper"
       PaperProps={{ sx: { borderRadius: 3 } }}
     >
-      <DialogTitle sx={{ pb: 0.75, pt: 3, pr: 6 }}>
-        {view !== 'home' && (
-          <Button
-            size="small"
-            startIcon={<ArrowBackIcon fontSize="small" />}
-            onClick={() => { setView('home'); setZipError(''); }}
-            sx={{ mb: 1, ml: -1, px: 1, fontWeight: 600, color: 'text.secondary' }}
-          >
-            All delivery options
-          </Button>
-        )}
-
+      <DialogTitle sx={{ pb: 1, pt: 2.75, pr: 6 }}>
         <Typography variant="overline" component="div" sx={{ lineHeight: 1.4 }}>
-          {view === 'home' && 'Welcome to Indimitra'}
-          {view === 'us' && 'Local US Stores · USD ($)'}
-          {view === 'indian' && 'Direct from India · INR (₹)'}
+          Welcome to Indimitra
         </Typography>
-
-        {view === 'home' && 'How would you like to order?'}
-        {view === 'us' && (pendingUsStore ? `Verify ZIP for ${pendingUsStore.name}` : 'US Grocery Delivery')}
-        {view === 'indian' && 'Indian Products Delivery'}
+        {pendingUsStore ? `Verify ZIP for ${pendingUsStore.name}` : 'How would you like to order?'}
 
         {!mandatory && (
           <IconButton onClick={onClose} aria-label="Close" sx={{ position: 'absolute', right: 10, top: 10 }}>
@@ -274,252 +266,256 @@ export default function StoreSwitcherModal({ open, onClose, mandatory = false })
         )}
 
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontFamily: 'inherit' }}>
-          {view === 'home' && 'Choose a delivery service below to explore available stores.'}
-          {view === 'us' && (
-            pendingUsStore
-              ? `Enter your 5-digit US ZIP / PIN code so we can confirm ${pendingUsStore.name} delivers to your address.`
-              : 'Enter your 5-digit US ZIP / PIN code to check delivery availability and see stores near you.'
-          )}
-          {view === 'indian' && 'Pick an Indian store to browse authentic products delivered across India & worldwide.'}
+          {pendingUsStore
+            ? `Enter your 5-digit US ZIP / PIN code below to confirm ${pendingUsStore.name} delivers to your address.`
+            : 'Select a delivery option below to view available stores.'}
         </Typography>
       </DialogTitle>
 
-      <DialogContent sx={{ pt: '16px !important', pb: 3 }}>
-        {/* ---------------- STEP 1: TWO CHOICE BOXES ---------------- */}
-        {view === 'home' && (
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            {[
-              {
-                key: 'us',
-                icon: LocalGroceryStoreOutlinedIcon,
-                title: 'US Grocery Delivery',
-                badge: 'ZIP Code Check · $ USD',
-                desc: 'Order daily groceries online from local stores in the US — delivered right to your ZIP code.',
-                cta: usZipCode ? `Check stores (${usZipCode})` : 'Enter ZIP code',
-                active: Boolean(selectedStore && isUsGroceryStore(selectedStore)),
-              },
-              {
-                key: 'indian',
-                icon: PublicOutlinedIcon,
-                title: 'Indian Products Delivery',
-                badge: `${indianStores.length} ${indianStores.length === 1 ? 'Store' : 'Stores'} · ₹ INR`,
-                desc: 'Authentic Indian sweets, snacks, pickles, handicrafts & gifts shipped across India & abroad.',
-                cta: 'View stores',
-                active: Boolean(selectedStore && !isUsGroceryStore(selectedStore)),
-              },
-            ].map((opt) => {
-              const Icon = opt.icon;
-              return (
-                <Box
-                  key={opt.key}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setView(opt.key)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setView(opt.key);
-                    }
-                  }}
-                  sx={{
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    p: 2.25,
-                    borderRadius: 2.5,
-                    border: '1.5px solid',
-                    borderColor: opt.active ? 'primary.main' : 'divider',
-                    bgcolor: opt.active ? (t) => t.palette.custom.primarySoft : 'background.paper',
-                    cursor: 'pointer',
-                    transition: 'border-color .2s, transform .2s, box-shadow .2s',
-                    '&:hover': {
-                      borderColor: 'secondary.main',
-                      transform: 'translateY(-2px)',
-                      boxShadow: '0 10px 24px rgba(35, 25, 21, 0.08)',
-                    },
-                    '&:focus-visible': { outline: '2px solid', outlineColor: 'secondary.main', outlineOffset: 2 },
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-                    <Box
-                      sx={{
-                        width: 46, height: 46, borderRadius: 2,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        bgcolor: 'primary.main', color: 'primary.contrastText',
-                      }}
-                    >
-                      <Icon />
-                    </Box>
+      <DialogContent sx={{ pt: '12px !important', pb: 3 }}>
+        {/* ---------------- ALWAYS-VISIBLE TOP TWO OPTION BOXES ---------------- */}
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+          {[
+            {
+              key: 'us',
+              icon: LocalGroceryStoreOutlinedIcon,
+              title: 'US Grocery Delivery',
+              badge: '$ USD · By ZIP',
+              desc: 'Daily groceries from local stores in the US, delivered to your ZIP code.',
+            },
+            {
+              key: 'indian',
+              icon: PublicOutlinedIcon,
+              title: 'Indian Products Delivery',
+              badge: `₹ INR · ${indianStores.length} ${indianStores.length === 1 ? 'Store' : 'Stores'}`,
+              desc: 'Authentic food, sweets, pickles, crafts & gifts shipped from India.',
+            },
+          ].map((opt) => {
+            const Icon = opt.icon;
+            const isSelected = selectedType === opt.key;
+            return (
+              <Box
+                key={opt.key}
+                role="button"
+                aria-pressed={isSelected}
+                tabIndex={0}
+                onClick={() => {
+                  setSelectedType(opt.key);
+                  setZipError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedType(opt.key);
+                    setZipError('');
+                  }
+                }}
+                sx={{
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  p: 2,
+                  borderRadius: 2.5,
+                  border: isSelected ? '2px solid' : '1px solid',
+                  borderColor: isSelected ? 'primary.main' : 'divider',
+                  bgcolor: isSelected ? (t) => t.palette.custom.primarySoft : 'background.paper',
+                  cursor: 'pointer',
+                  transition: 'border-color .18s, background-color .18s, box-shadow .18s',
+                  '&:hover': {
+                    borderColor: isSelected ? 'primary.main' : 'secondary.main',
+                    boxShadow: '0 6px 18px rgba(35, 25, 21, 0.07)',
+                  },
+                  '&:focus-visible': { outline: '2px solid', outlineColor: 'secondary.main', outlineOffset: 2 },
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.1 }}>
+                  <Box
+                    sx={{
+                      width: 40, height: 40, borderRadius: 2,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      bgcolor: isSelected ? 'primary.main' : 'background.subtle',
+                      color: isSelected ? 'primary.contrastText' : 'primary.main',
+                      border: '1px solid',
+                      borderColor: isSelected ? 'primary.main' : 'divider',
+                    }}
+                  >
+                    <Icon fontSize="small" />
+                  </Box>
+                  {isSelected ? (
+                    <Chip
+                      size="small"
+                      color="primary"
+                      icon={<CheckCircleIcon sx={{ fontSize: '15px !important' }} />}
+                      label="Selected"
+                      sx={{ fontWeight: 700, fontSize: '0.7rem' }}
+                    />
+                  ) : (
                     <Chip
                       size="small"
                       label={opt.badge}
                       variant="outlined"
-                      color={opt.active ? 'primary' : 'default'}
-                      sx={{ fontWeight: 600, fontSize: '0.7rem' }}
+                      sx={{ fontWeight: 600, fontSize: '0.68rem' }}
                     />
-                  </Box>
-
-                  <Typography variant="h6" sx={{ fontSize: '1.15rem', fontWeight: 700, mb: 0.75 }}>
-                    {opt.title}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flexGrow: 1, lineHeight: 1.5 }}>
-                    {opt.desc}
-                  </Typography>
-
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'primary.main', fontWeight: 700, fontSize: '0.9rem' }}>
-                    <span>{opt.cta}</span>
-                    <ArrowForwardIcon sx={{ fontSize: 17 }} />
-                  </Box>
+                  )}
                 </Box>
-              );
-            })}
-          </Stack>
-        )}
 
-        {/* ---------------- STEP 2A: US GROCERY DELIVERY (ZIP FLOW) ---------------- */}
-        {view === 'us' && (
-          <Stack spacing={2}>
-            <Box
-              component="form"
-              onSubmit={handleCheckZip}
-              sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}
-            >
-              <TextField
-                size="small"
-                fullWidth
-                autoFocus
-                label="US ZIP / PIN Code"
-                placeholder="e.g. 75035"
-                value={zipInput}
-                onChange={(e) => {
-                  setZipInput(e.target.value);
-                  if (zipError) setZipError('');
-                }}
-                error={!!zipError}
-                helperText={zipError || ''}
-                inputProps={{ inputMode: 'numeric', maxLength: 10 }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <LocationOnOutlinedIcon fontSize="small" color="primary" />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-              <Button
-                type="submit"
-                variant="contained"
-                sx={{ height: 40, px: 2.5, flexShrink: 0, whiteSpace: 'nowrap' }}
-              >
-                Check ZIP
-              </Button>
-            </Box>
-
-            {pendingMismatch && (
-              <Alert severity="warning">
-                <strong>{pendingUsStore.name}</strong> does not deliver to ZIP <strong>{checkedZip}</strong>.
-                {matchingUsStores.length > 0
-                  ? ' You can pick from other stores delivering to your ZIP below, or try a different ZIP code.'
-                  : " We've saved your ZIP code so we can expand here soon."}
-              </Alert>
-            )}
-
-            {checkedZip && matchingUsStores.length > 0 && (
-              <>
-                {!pendingMismatch && (
-                  <Alert severity="success" sx={{ py: 0.5 }}>
-                    Delivering to <strong>{checkedZip}</strong> — {matchingUsStores.length}{' '}
-                    {matchingUsStores.length === 1 ? 'store' : 'stores'} available near you.
-                  </Alert>
-                )}
-                <Stack spacing={1.25}>
-                  {matchingUsStores.map((s) => (
-                    <StoreRow
-                      key={s.id}
-                      store={s}
-                      active={s.id === selectedStore?.id}
-                      onSelect={choose}
-                      showDeliveryHint
-                    />
-                  ))}
-                </Stack>
-              </>
-            )}
-
-            {checkedZip && matchingUsStores.length === 0 && (
-              <Box
-                sx={{
-                  p: 2.25,
-                  borderRadius: 2,
-                  border: '1px dashed',
-                  borderColor: 'divider',
-                  bgcolor: 'background.subtle',
-                }}
-              >
-                {!pendingMismatch && (
-                  <>
-                    <Typography sx={{ fontWeight: 700, mb: 0.5 }}>
-                      We don&apos;t deliver to ZIP {checkedZip} yet
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.75 }}>
-                      We&apos;ve saved your ZIP code (<strong>{checkedZip}</strong>) to help us bring local grocery delivery to your neighborhood soon.
-                    </Typography>
-                  </>
-                )}
-
-                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.75, color: 'text.primary' }}>
-                  What groceries or items would you like us to carry in {checkedZip}? (optional)
+                <Typography sx={{ fontSize: '1.05rem', fontWeight: 700, mb: 0.4 }}>
+                  {opt.title}
                 </Typography>
-                <Box component="form" onSubmit={handleSaveWishlist} sx={{ display: 'flex', gap: 1 }}>
-                  <TextField
-                    size="small"
-                    fullWidth
-                    placeholder="e.g. Fresh vegetables, idli batter, milk, snacks..."
-                    value={wishlistInput}
-                    onChange={(e) => setWishlistInput(e.target.value)}
-                    sx={{ bgcolor: 'background.paper' }}
-                  />
-                  <Button
-                    type="submit"
-                    variant="outlined"
-                    disabled={!wishlistInput.trim()}
-                    sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-                  >
-                    Save
-                  </Button>
-                </Box>
-                {wishlistSavedFor && (
-                  <Alert severity="success" sx={{ mt: 1.25, py: 0.25 }}>
-                    Saved &ldquo;{wishlistSavedFor}&rdquo; for ZIP <strong>{checkedZip}</strong>. Thank you!
-                  </Alert>
-                )}
+                <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.82rem', lineHeight: 1.45 }}>
+                  {opt.desc}
+                </Typography>
               </Box>
-            )}
+            );
+          })}
+        </Stack>
 
-            {!checkedZip && !zipError && (
-              <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', py: 1 }}>
-                Please verify your ZIP code before browsing so we only show stores that deliver to your door.
-              </Typography>
-            )}
-          </Stack>
+        {/* ---------------- INLINE OPTIONS SECTION RIGHT BELOW ---------------- */}
+        {selectedType === 'us' && (
+          <Box sx={{ mt: 2.5 }}>
+            <Divider sx={{ mb: 2.25 }} />
+            <Stack spacing={2}>
+              <Box
+                component="form"
+                onSubmit={handleCheckZip}
+                sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}
+              >
+                <TextField
+                  size="small"
+                  fullWidth
+                  autoFocus
+                  label="Enter your 5-digit US ZIP / PIN Code"
+                  placeholder="e.g. 94086"
+                  value={zipInput}
+                  onChange={(e) => {
+                    setZipInput(e.target.value);
+                    if (zipError) setZipError('');
+                  }}
+                  error={!!zipError}
+                  helperText={zipError || ''}
+                  inputProps={{ inputMode: 'numeric', maxLength: 10 }}
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <LocationOnOutlinedIcon fontSize="small" color="primary" />
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+                <Button
+                  type="submit"
+                  variant="contained"
+                  sx={{ height: 40, px: 2.5, flexShrink: 0, whiteSpace: 'nowrap' }}
+                >
+                  Check ZIP
+                </Button>
+              </Box>
+
+              {pendingMismatch && (
+                <Alert severity="warning">
+                  <strong>{pendingUsStore.name}</strong> does not deliver to ZIP <strong>{checkedZip}</strong>.
+                  {matchingUsStores.length > 0
+                    ? ' Pick from available stores delivering to your ZIP below, or try another ZIP code.'
+                    : " We've saved your ZIP code so we can expand here soon."}
+                </Alert>
+              )}
+
+              {checkedZip && matchingUsStores.length > 0 && (
+                <>
+                  {!pendingMismatch && (
+                    <Alert severity="success" sx={{ py: 0.5 }}>
+                      Delivering to <strong>{checkedZip}</strong> — {matchingUsStores.length}{' '}
+                      {matchingUsStores.length === 1 ? 'store' : 'stores'} available. Select a store below:
+                    </Alert>
+                  )}
+                  <Stack spacing={1.25}>
+                    {matchingUsStores.map((s) => (
+                      <StoreRow
+                        key={s.id}
+                        store={s}
+                        active={s.id === selectedStore?.id}
+                        onSelect={choose}
+                        showDeliveryHint
+                      />
+                    ))}
+                  </Stack>
+                </>
+              )}
+
+              {checkedZip && matchingUsStores.length === 0 && (
+                <Box
+                  sx={{
+                    p: 2,
+                    borderRadius: 2,
+                    border: '1px dashed',
+                    borderColor: 'divider',
+                    bgcolor: 'background.subtle',
+                  }}
+                >
+                  {!pendingMismatch && (
+                    <>
+                      <Typography sx={{ fontWeight: 700, mb: 0.5 }}>
+                        We don&apos;t deliver to ZIP {checkedZip} yet
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                        We&apos;ve saved your ZIP code (<strong>{checkedZip}</strong>) so we can bring local grocery delivery to your area soon.
+                      </Typography>
+                    </>
+                  )}
+
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 0.75, color: 'text.primary' }}>
+                    What groceries or items were you looking for in {checkedZip}? (optional)
+                  </Typography>
+                  <Box component="form" onSubmit={handleSaveWishlist} sx={{ display: 'flex', gap: 1 }}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      placeholder="e.g. Fresh vegetables, dosa batter, milk, snacks..."
+                      value={wishlistInput}
+                      onChange={(e) => setWishlistInput(e.target.value)}
+                      sx={{ bgcolor: 'background.paper' }}
+                    />
+                    <Button
+                      type="submit"
+                      variant="outlined"
+                      disabled={!wishlistInput.trim()}
+                      sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                    >
+                      Save
+                    </Button>
+                  </Box>
+                  {wishlistSavedFor && (
+                    <Alert severity="success" sx={{ mt: 1.25, py: 0.25 }}>
+                      Saved &ldquo;{wishlistSavedFor}&rdquo; for ZIP <strong>{checkedZip}</strong>. Thank you!
+                    </Alert>
+                  )}
+                </Box>
+              )}
+            </Stack>
+          </Box>
         )}
 
-        {/* ---------------- STEP 2B: INDIAN PRODUCTS DELIVERY ---------------- */}
-        {view === 'indian' && (
-          indianStores.length === 0 ? (
-            <Typography color="text.secondary">No Indian stores available yet.</Typography>
-          ) : (
-            <Stack spacing={1.25}>
-              {indianStores.map((s) => (
-                <StoreRow
-                  key={s.id}
-                  store={s}
-                  active={s.id === selectedStore?.id}
-                  onSelect={choose}
-                />
-              ))}
-            </Stack>
-          )
+        {selectedType === 'indian' && (
+          <Box sx={{ mt: 2.5 }}>
+            <Divider sx={{ mb: 2 }} />
+            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.25, fontWeight: 700 }}>
+              Available Indian Stores
+            </Typography>
+            {indianStores.length === 0 ? (
+              <Typography color="text.secondary">No Indian stores available yet.</Typography>
+            ) : (
+              <Stack spacing={1.25}>
+                {indianStores.map((s) => (
+                  <StoreRow
+                    key={s.id}
+                    store={s}
+                    active={s.id === selectedStore?.id}
+                    onSelect={choose}
+                  />
+                ))}
+              </Stack>
+            )}
+          </Box>
         )}
       </DialogContent>
     </Dialog>
