@@ -6,9 +6,10 @@
 import { useMemo, useState } from 'react';
 import {
   Box, Grid, Card, CardContent, Typography, TextField, MenuItem, Chip, Rating,
-  Table, TableBody, TableCell, TableHead, TableRow, TableContainer,
+  Table, TableBody, TableCell, TableHead, TableRow, TableContainer, TablePagination,
 } from '@mui/material';
 import { reviewId } from '../lib/reviews';
+import { usePagination } from '../hooks/usePagination';
 
 function formatDate(value) {
   const d = value?.toDate ? value.toDate() : new Date(value);
@@ -61,6 +62,12 @@ export default function ReviewCoverage({ orders, reviews, storesById = null }) {
     return [...list].sort((a, b) => new Date(b.deliveredAt?.toDate?.() || b.deliveredAt) - new Date(a.deliveredAt?.toDate?.() || a.deliveredAt));
   }, [rows, statusFilter, search]);
 
+  const pager = usePagination(filtered, {
+    initialPageSize: 20,
+    pageSizeOptions: [10, 20, 50, 100],
+    resetDeps: [statusFilter, search],
+  });
+
   return (
     <Box sx={{ mt: 4 }}>
       <Typography variant="subtitle1" fontWeight={700} gutterBottom>
@@ -106,7 +113,7 @@ export default function ReviewCoverage({ orders, reviews, storesById = null }) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((r) => (
+            {pager.pagedItems.map((r) => (
               <TableRow key={r.key}>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>#{r.orderId.slice(0, 6)}</TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(r.deliveredAt)}</TableCell>
@@ -139,6 +146,7 @@ export default function ReviewCoverage({ orders, reviews, storesById = null }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {filtered.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
     </Box>
   );
 }

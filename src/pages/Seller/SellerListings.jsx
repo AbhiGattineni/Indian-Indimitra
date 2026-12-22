@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Box, Typography, Button, Table, TableBody, TableCell, TableHead, TableRow, IconButton, TableContainer,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, Stack, Chip,
-  CircularProgress, Alert, InputAdornment,
+  CircularProgress, Alert, InputAdornment, TablePagination,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import EditIcon from '@mui/icons-material/Edit';
@@ -16,6 +16,8 @@ import {
 import ProductImagesField from '../../components/ProductImagesField';
 import { productImages, imageFields } from '../../lib/productImages';
 import StaffProductGrid, { ProductViewToggle, useProductViewMode } from '../../components/StaffProductGrid';
+import ListPagination from '../../components/ListPagination';
+import { usePagination } from '../../hooks/usePagination';
 import { formatMoney, effectiveMargin } from '../../lib/calculations';
 import {
   PRODUCT_STATUS, UNIT_TYPES, unitTypeShortLabel, isUsGroceryStore, storeCurrency, currencySymbol,
@@ -106,11 +108,17 @@ export default function SellerListings({ storeOverride }) {
     load(store);
   };
 
+  const filtered = products.filter((p) => p.name?.toLowerCase().includes(search.toLowerCase()));
+  const pager = usePagination(filtered, {
+    initialPageSize: 24,
+    pageSizeOptions: [12, 24, 48, 96],
+    resetDeps: [search, storeOverride?.id],
+  });
+
   if (loading) {
     return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}><CircularProgress /></Box>;
   }
 
-  const filtered = products.filter((p) => p.name?.toLowerCase().includes(search.toLowerCase()));
   const cur = storeCurrency(store);
   const sym = currencySymbol(cur);
 
@@ -134,65 +142,79 @@ export default function SellerListings({ storeOverride }) {
       </Box>
 
       {view === 'grid' ? (
-        <StaffProductGrid products={filtered} onEdit={openEdit} onDelete={remove} currencyByStoreId={store ? { [store.id]: cur } : undefined} />
+        <>
+          <StaffProductGrid products={pager.pagedItems} onEdit={openEdit} onDelete={remove} currencyByStoreId={store ? { [store.id]: cur } : undefined} />
+          <ListPagination
+            page={pager.page}
+            pageCount={pager.pageCount}
+            total={pager.total}
+            startIndex={pager.startIndex}
+            endIndex={pager.endIndex}
+            onPageChange={pager.setPage}
+            label="products"
+          />
+        </>
       ) : (
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell align="right">Price</TableCell>
-                <TableCell align="right">Stock</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filtered.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    {/* Thumbnail so similar-named products are easy to tell
-                        apart without opening each one. */}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Box
-                        onClick={() => openEdit(p)}
-                        title={p.imageUrl ? 'Edit product' : 'No image yet — click to add one'}
-                        sx={{
-                          width: 56, height: 56, flexShrink: 0, borderRadius: 1.5, overflow: 'hidden', cursor: 'pointer',
-                          bgcolor: 'grey.100', border: '1px solid', borderColor: 'divider',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}
-                      >
-                        {p.imageUrl ? (
-                          <Box
-                            component="img" src={p.imageUrl} alt={p.name} loading="lazy"
-                            sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                        ) : (
-                          <ImageNotSupportedOutlinedIcon sx={{ color: 'text.disabled' }} />
-                        )}
-                      </Box>
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>{p.name}</Typography>
-                    </Box>
-                  </TableCell>
-                  <TableCell align="right">{formatMoney(p.price, cur)}/{unitTypeShortLabel(p.unitType)}</TableCell>
-                  <TableCell align="right">{p.quantity} {p.unit}</TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={p.status}
-                      color={p.status === PRODUCT_STATUS.ACTIVE ? 'success' : 'error'}
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton onClick={() => openEdit(p)}><EditIcon /></IconButton>
-                    <IconButton onClick={() => remove(p.id)}><DeleteIcon /></IconButton>
-                  </TableCell>
+        <>
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Name</TableCell>
+                  <TableCell align="right">Price</TableCell>
+                  <TableCell align="right">Stock</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {pager.pagedItems.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>
+                      {/* Thumbnail so similar-named products are easy to tell
+                          apart without opening each one. */}
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <Box
+                          onClick={() => openEdit(p)}
+                          title={p.imageUrl ? 'Edit product' : 'No image yet — click to add one'}
+                          sx={{
+                            width: 56, height: 56, flexShrink: 0, borderRadius: 1.5, overflow: 'hidden', cursor: 'pointer',
+                            bgcolor: 'grey.100', border: '1px solid', borderColor: 'divider',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          }}
+                        >
+                          {p.imageUrl ? (
+                            <Box
+                              component="img" src={p.imageUrl} alt={p.name} loading="lazy"
+                              sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <ImageNotSupportedOutlinedIcon sx={{ color: 'text.disabled' }} />
+                          )}
+                        </Box>
+                        <Typography variant="body2" sx={{ fontWeight: 500 }}>{p.name}</Typography>
+                      </Box>
+                    </TableCell>
+                    <TableCell align="right">{formatMoney(p.price, cur)}/{unitTypeShortLabel(p.unitType)}</TableCell>
+                    <TableCell align="right">{p.quantity} {p.unit}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={p.status}
+                        color={p.status === PRODUCT_STATUS.ACTIVE ? 'success' : 'error'}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <IconButton onClick={() => openEdit(p)}><EditIcon /></IconButton>
+                      <IconButton onClick={() => remove(p.id)}><DeleteIcon /></IconButton>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {filtered.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
+        </>
       )}
 
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">

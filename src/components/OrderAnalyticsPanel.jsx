@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import {
   Box, Grid, Card, CardContent, Typography, TextField, MenuItem, Chip, Table, TableHead,
-  TableBody, TableRow, TableCell, TableContainer, Paper, Tooltip as MuiTooltip,
+  TableBody, TableRow, TableCell, TableContainer, TablePagination, Paper, Tooltip as MuiTooltip,
 } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import StarIcon from '@mui/icons-material/Star';
@@ -21,6 +21,7 @@ import {
   filterOrdersByDateRange, computeFinancialSummary, computeStatusCounts, computeStageDurations,
   computeOrderTimings, groupRevenueByDay, formatDuration,
 } from '../lib/orderAnalytics';
+import { usePagination } from '../hooks/usePagination';
 
 const CHART_COLORS = {
   revenue: '#1976d2',
@@ -65,6 +66,11 @@ export default function OrderAnalyticsPanel({ orders, stores = [] }) {
   const stages = useMemo(() => computeStageDurations(filtered), [filtered]);
   const timings = useMemo(() => computeOrderTimings(filtered), [filtered]);
   const revenueSeries = useMemo(() => groupRevenueByDay(filtered), [filtered]);
+  const timingsPager = usePagination(timings, {
+    initialPageSize: 20,
+    pageSizeOptions: [10, 20, 50, 100],
+    resetDeps: [dateFrom, dateTo, storeId, statusFilter],
+  });
 
   return (
     <Box>
@@ -231,7 +237,7 @@ export default function OrderAnalyticsPanel({ orders, stores = [] }) {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {timings.map((t) => (
+                {timingsPager.pagedItems.map((t) => (
                   <TableRow key={t.id} hover>
                     <TableCell>#{t.id.slice(0, 6)}</TableCell>
                     {stores.length > 0 && <TableCell>{t.storeName}</TableCell>}
@@ -254,6 +260,7 @@ export default function OrderAnalyticsPanel({ orders, stores = [] }) {
               </TableBody>
             </Table>
           </TableContainer>
+          {timings.length > 0 && <TablePagination {...timingsPager.tablePaginationProps} />}
         </CardContent>
       </Card>
     </Box>

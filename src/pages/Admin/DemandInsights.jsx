@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box, Typography, Paper, Grid, Tabs, Tab, Table, TableHead, TableRow, TableCell,
-  TableBody, TableContainer, Chip, TextField, MenuItem, Button, IconButton,
+  TableBody, TableContainer, TablePagination, Chip, TextField, MenuItem, Button, IconButton,
   CircularProgress, InputAdornment, Alert,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
@@ -18,6 +18,7 @@ import { listDemandLogs, deleteDemandLog, listStores } from '../../firebase/db';
 import { STORE_STATUS, isUsGroceryStore } from '../../lib/constants';
 import { getMatchingUsStoresForZip } from '../../lib/usGrocery';
 import { formatIST } from '../../lib/datetime';
+import { usePagination } from '../../hooks/usePagination';
 
 function toMs(ts) {
   if (!ts) return 0;
@@ -186,6 +187,22 @@ export default function DemandInsights() {
       || String(l.customerEmail || '').toLowerCase().includes(qLower);
   });
 
+  const zipPager = usePagination(filteredZipRows, {
+    initialPageSize: 25,
+    pageSizeOptions: [10, 25, 50, 100],
+    resetDeps: [zipFilter, qLower],
+  });
+  const searchPager = usePagination(filteredSearchRows, {
+    initialPageSize: 25,
+    pageSizeOptions: [10, 25, 50, 100],
+    resetDeps: [searchFilter, qLower],
+  });
+  const rawPager = usePagination(filteredRaw, {
+    initialPageSize: 25,
+    pageSizeOptions: [10, 25, 50, 100],
+    resetDeps: [qLower],
+  });
+
   const handleDelete = async (id) => {
     await deleteDemandLog(id);
     setLogs((prev) => prev.filter((x) => x.id !== id));
@@ -344,146 +361,155 @@ export default function DemandInsights() {
       </Box>
 
       {tab === 'zips' && (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>ZIP / PIN Code</TableCell>
-                <TableCell>Current Coverage</TableCell>
-                <TableCell align="right">ZIP Checks</TableCell>
-                <TableCell align="right">Searches w/ ZIP</TableCell>
-                <TableCell>Items Searched / Requested from this ZIP</TableCell>
-                <TableCell>Last Activity</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredZipRows.length === 0 ? (
+        <Paper variant="outlined">
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
-                    No ZIP code checks recorded yet.
-                  </TableCell>
+                  <TableCell>ZIP / PIN Code</TableCell>
+                  <TableCell>Current Coverage</TableCell>
+                  <TableCell align="right">ZIP Checks</TableCell>
+                  <TableCell align="right">Searches w/ ZIP</TableCell>
+                  <TableCell>Items Searched / Requested from this ZIP</TableCell>
+                  <TableCell>Last Activity</TableCell>
                 </TableRow>
-              ) : filteredZipRows.map((r) => (
-                <TableRow key={r.zipCode} hover>
-                  <TableCell sx={{ fontWeight: 700 }}>{r.zipCode}</TableCell>
-                  <TableCell>
-                    {r.liveStoreCount > 0 ? (
-                      <Chip
-                        size="small"
-                        color="success"
-                        label={`Served (${r.liveStoreCount} ${r.liveStoreCount === 1 ? 'store' : 'stores'})`}
-                        title={r.liveStoreNames.join(', ')}
-                      />
-                    ) : (
-                      <Chip size="small" color="warning" label="Unserved — Expansion Lead" />
-                    )}
-                  </TableCell>
-                  <TableCell align="right">{r.checks}</TableCell>
-                  <TableCell align="right">{r.searches}</TableCell>
-                  <TableCell sx={{ maxWidth: 360 }}>
-                    {r.termsList.length === 0 ? '—' : r.termsList.slice(0, 8).join(', ')}
-                    {r.termsList.length > 8 ? ` (+${r.termsList.length - 8} more)` : ''}
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(r.lastAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {filteredZipRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                      No ZIP code checks recorded yet.
+                    </TableCell>
+                  </TableRow>
+                ) : zipPager.pagedItems.map((r) => (
+                  <TableRow key={r.zipCode} hover>
+                    <TableCell sx={{ fontWeight: 700 }}>{r.zipCode}</TableCell>
+                    <TableCell>
+                      {r.liveStoreCount > 0 ? (
+                        <Chip
+                          size="small"
+                          color="success"
+                          label={`Served (${r.liveStoreCount} ${r.liveStoreCount === 1 ? 'store' : 'stores'})`}
+                          title={r.liveStoreNames.join(', ')}
+                        />
+                      ) : (
+                        <Chip size="small" color="warning" label="Unserved — Expansion Lead" />
+                      )}
+                    </TableCell>
+                    <TableCell align="right">{r.checks}</TableCell>
+                    <TableCell align="right">{r.searches}</TableCell>
+                    <TableCell sx={{ maxWidth: 360 }}>
+                      {r.termsList.length === 0 ? '—' : r.termsList.slice(0, 8).join(', ')}
+                      {r.termsList.length > 8 ? ` (+${r.termsList.length - 8} more)` : ''}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(r.lastAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {filteredZipRows.length > 0 && <TablePagination {...zipPager.tablePaginationProps} />}
+        </Paper>
       )}
 
       {tab === 'searches' && (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Searched / Requested Item</TableCell>
-                <TableCell align="right">Total Searches</TableCell>
-                <TableCell align="right">0-Result Hits</TableCell>
-                <TableCell>ZIP Codes</TableCell>
-                <TableCell>Stores</TableCell>
-                <TableCell>Last Seen</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredSearchRows.length === 0 ? (
+        <Paper variant="outlined">
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
-                    No product searches or item requests recorded yet.
-                  </TableCell>
+                  <TableCell>Searched / Requested Item</TableCell>
+                  <TableCell align="right">Total Searches</TableCell>
+                  <TableCell align="right">0-Result Hits</TableCell>
+                  <TableCell>ZIP Codes</TableCell>
+                  <TableCell>Stores</TableCell>
+                  <TableCell>Last Seen</TableCell>
                 </TableRow>
-              ) : filteredSearchRows.map((r) => (
-                <TableRow key={r.key} hover>
-                  <TableCell sx={{ fontWeight: 600 }}>
-                    {r.displayQuery}
-                    {r.wishlistHits > 0 && (
-                      <Chip size="small" color="warning" variant="outlined" label="Unserved-ZIP Request" sx={{ ml: 1, height: 20, fontSize: '0.7rem' }} />
-                    )}
-                  </TableCell>
-                  <TableCell align="right">{r.count}</TableCell>
-                  <TableCell align="right">
-                    {r.zeroResultHits > 0
-                      ? <Chip size="small" color="error" variant="outlined" label={r.zeroResultHits} />
-                      : '0'}
-                  </TableCell>
-                  <TableCell>{r.zipsList.length ? r.zipsList.join(', ') : '—'}</TableCell>
-                  <TableCell>{r.storesList.length ? r.storesList.join(', ') : 'Unserved ZIP'}</TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(r.lastAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {filteredSearchRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                      No product searches or item requests recorded yet.
+                    </TableCell>
+                  </TableRow>
+                ) : searchPager.pagedItems.map((r) => (
+                  <TableRow key={r.key} hover>
+                    <TableCell sx={{ fontWeight: 600 }}>
+                      {r.displayQuery}
+                      {r.wishlistHits > 0 && (
+                        <Chip size="small" color="warning" variant="outlined" label="Unserved-ZIP Request" sx={{ ml: 1, height: 20, fontSize: '0.7rem' }} />
+                      )}
+                    </TableCell>
+                    <TableCell align="right">{r.count}</TableCell>
+                    <TableCell align="right">
+                      {r.zeroResultHits > 0
+                        ? <Chip size="small" color="error" variant="outlined" label={r.zeroResultHits} />
+                        : '0'}
+                    </TableCell>
+                    <TableCell>{r.zipsList.length ? r.zipsList.join(', ') : '—'}</TableCell>
+                    <TableCell>{r.storesList.length ? r.storesList.join(', ') : 'Unserved ZIP'}</TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(r.lastAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {filteredSearchRows.length > 0 && <TablePagination {...searchPager.tablePaginationProps} />}
+        </Paper>
       )}
 
       {tab === 'raw' && (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Time</TableCell>
-                <TableCell>Event</TableCell>
-                <TableCell>ZIP Code</TableCell>
-                <TableCell>Search / Item</TableCell>
-                <TableCell>Store</TableCell>
-                <TableCell align="right">Matches</TableCell>
-                <TableCell>Visitor</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filteredRaw.length === 0 ? (
+        <Paper variant="outlined">
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary' }}>
-                    No events recorded yet.
-                  </TableCell>
+                  <TableCell>Time</TableCell>
+                  <TableCell>Event</TableCell>
+                  <TableCell>ZIP Code</TableCell>
+                  <TableCell>Search / Item</TableCell>
+                  <TableCell>Store</TableCell>
+                  <TableCell align="right">Matches</TableCell>
+                  <TableCell>Visitor</TableCell>
+                  <TableCell />
                 </TableRow>
-              ) : filteredRaw.slice(0, 250).map((l) => (
-                <TableRow key={l.id} hover>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(l.createdAt)}</TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      color={l.type === 'wishlist_request' ? 'warning' : l.type === 'zip_check' ? 'info' : 'default'}
-                      label={l.type === 'wishlist_request' ? 'Unserved Wishlist' : l.type === 'zip_check' ? 'ZIP Check' : 'Product Search'}
-                    />
-                  </TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>{l.zipCode || '—'}</TableCell>
-                  <TableCell>{l.query || '—'}</TableCell>
-                  <TableCell>{l.storeName || '—'}</TableCell>
-                  <TableCell align="right">{l.matchedCount ?? 0}</TableCell>
-                  <TableCell>{l.customerEmail || 'Guest'}</TableCell>
-                  <TableCell align="right">
-                    <IconButton size="small" onClick={() => handleDelete(l.id)} title="Delete log">
-                      <DeleteOutlineIcon fontSize="small" />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {filteredRaw.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                      No events recorded yet.
+                    </TableCell>
+                  </TableRow>
+                ) : rawPager.pagedItems.map((l) => (
+                  <TableRow key={l.id} hover>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(l.createdAt)}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color={l.type === 'wishlist_request' ? 'warning' : l.type === 'zip_check' ? 'info' : 'default'}
+                        label={l.type === 'wishlist_request' ? 'Unserved Wishlist' : l.type === 'zip_check' ? 'ZIP Check' : 'Product Search'}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>{l.zipCode || '—'}</TableCell>
+                    <TableCell>{l.query || '—'}</TableCell>
+                    <TableCell>{l.storeName || '—'}</TableCell>
+                    <TableCell align="right">{l.matchedCount ?? 0}</TableCell>
+                    <TableCell>{l.customerEmail || 'Guest'}</TableCell>
+                    <TableCell align="right">
+                      <IconButton size="small" onClick={() => handleDelete(l.id)} title="Delete log">
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {filteredRaw.length > 0 && <TablePagination {...rawPager.tablePaginationProps} />}
+        </Paper>
       )}
     </Box>
   );

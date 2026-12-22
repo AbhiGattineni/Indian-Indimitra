@@ -18,6 +18,8 @@ import OrderStatusActions from '../../components/OrderStatusActions';
 import EditOrderDialog from '../../components/EditOrderDialog';
 import TrackingStatus from '../../components/TrackingStatus';
 import OrderFeedbackView from '../../components/OrderFeedbackView';
+import ListPagination from '../../components/ListPagination';
+import { usePagination } from '../../hooks/usePagination';
 
 // storeOverride lets an FDM (or admin) run a specific assigned store; sellers
 // leave it undefined and their own owned store is looked up.
@@ -40,6 +42,8 @@ export default function SellerOrders({ storeOverride }) {
   };
   useEffect(() => { if (user) load(storeOverride); }, [user, storeOverride?.id]);
 
+  const pager = usePagination(orders, { initialPageSize: 15, resetDeps: [storeOverride?.id] });
+
   if (loading) {
     return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}><CircularProgress /></Box>;
   }
@@ -48,7 +52,7 @@ export default function SellerOrders({ storeOverride }) {
     <Box>
       <Typography variant="h5" gutterBottom>Store orders</Typography>
       {orders.length === 0 && <Typography color="text.secondary">No orders yet.</Typography>}
-      {orders.map((o) => (
+      {pager.pagedItems.map((o) => (
         <Accordion key={o.id}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', width: '100%', flexWrap: 'wrap', rowGap: 0.5 }}>
@@ -88,6 +92,15 @@ export default function SellerOrders({ storeOverride }) {
           </AccordionDetails>
         </Accordion>
       ))}
+      <ListPagination
+        page={pager.page}
+        pageCount={pager.pageCount}
+        total={pager.total}
+        startIndex={pager.startIndex}
+        endIndex={pager.endIndex}
+        onPageChange={pager.setPage}
+        label="orders"
+      />
       {editingOrder && (
         <EditOrderDialog
           order={editingOrder}

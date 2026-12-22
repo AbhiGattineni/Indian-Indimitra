@@ -3,6 +3,7 @@ import {
   Box, Typography, Tabs, Tab, Table, TableBody, TableCell, TableHead, TableRow, IconButton, TableContainer,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, Stack, Chip, Button,
   CircularProgress, Alert, InputAdornment, FormControl, InputLabel, Select, OutlinedInput, Checkbox, ListItemText,
+  TablePagination,
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -37,6 +38,8 @@ import LinkIcon from '@mui/icons-material/Link';
 import ProductImagesField from '../../components/ProductImagesField';
 import { productImages, imageFields } from '../../lib/productImages';
 import StaffProductGrid, { ProductViewToggle, useProductViewMode } from '../../components/StaffProductGrid';
+import ListPagination from '../../components/ListPagination';
+import { usePagination } from '../../hooks/usePagination';
 
 export default function Catalog() {
   const [tab, setTab] = useState('stores');
@@ -340,6 +343,11 @@ function StoresTab({ stores, onSaved }) {
     }
   };
 
+  const storesPager = usePagination(stores, {
+    initialPageSize: 20,
+    pageSizeOptions: [10, 20, 50, 100],
+  });
+
   return (
     <>
       {seedMsg && <Alert severity={seedMsg.startsWith('Seed error') ? 'error' : 'success'} sx={{ mb: 2 }}>{seedMsg}</Alert>}
@@ -381,7 +389,7 @@ function StoresTab({ stores, onSaved }) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {stores.map((s) => {
+            {storesPager.pagedItems.map((s) => {
               const isUs = isUsGroceryStore(s);
               const cur = storeCurrency(s);
               const zipCount = Array.isArray(s.serviceableZips) ? s.serviceableZips.length : 0;
@@ -421,6 +429,7 @@ function StoresTab({ stores, onSaved }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {stores.length > 0 && <TablePagination {...storesPager.tablePaginationProps} />}
 
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Edit store</DialogTitle>
@@ -768,6 +777,11 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
     const q = search.toLowerCase();
     return p.name?.toLowerCase().includes(q) || (storeNameById[p.storeId] || '').toLowerCase().includes(q);
   });
+  const pager = usePagination(filtered, {
+    initialPageSize: 25,
+    pageSizeOptions: [10, 25, 50, 100],
+    resetDeps: [search, storeFilter],
+  });
 
   return (
     <>
@@ -797,52 +811,66 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
       </Box>
 
       {view === 'grid' ? (
-        <StaffProductGrid
-          products={filtered} onEdit={openEdit} onDelete={remove}
-          storeNameById={storeNameById} currencyByStoreId={currencyByStoreId}
-        />
+        <>
+          <StaffProductGrid
+            products={pager.pagedItems} onEdit={openEdit} onDelete={remove}
+            storeNameById={storeNameById} currencyByStoreId={currencyByStoreId}
+          />
+          <ListPagination
+            page={pager.page}
+            pageCount={pager.pageCount}
+            total={pager.total}
+            startIndex={pager.startIndex}
+            endIndex={pager.endIndex}
+            onPageChange={pager.setPage}
+            label="products"
+          />
+        </>
       ) : (
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Image</TableCell>
-                <TableCell>Name</TableCell>
-                <TableCell>Store</TableCell>
-                <TableCell align="right">Price</TableCell>
-                <TableCell align="right">Stock</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {filtered.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    {p.imageUrl && (
-                      <Box component="img" src={p.imageUrl} sx={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 1 }} />
-                    )}
-                  </TableCell>
-                  <TableCell>{p.name}</TableCell>
-                  <TableCell>{storeNameById[p.storeId] || p.storeId}</TableCell>
-                  <TableCell align="right">{formatMoney(p.price, currencyByStoreId[p.storeId])}/{unitTypeShortLabel(p.unitType)}</TableCell>
-                  <TableCell align="right">{p.quantity} {p.unit}</TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={p.status}
-                      color={p.status === PRODUCT_STATUS.ACTIVE ? 'success' : 'error'}
-                    />
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton onClick={() => openEdit(p)}><EditIcon /></IconButton>
-                    <IconButton onClick={() => remove(p.id)}><DeleteIcon /></IconButton>
-                  </TableCell>
+        <>
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Image</TableCell>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Store</TableCell>
+                  <TableCell align="right">Price</TableCell>
+                  <TableCell align="right">Stock</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {pager.pagedItems.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>
+                      {p.imageUrl && (
+                        <Box component="img" src={p.imageUrl} loading="lazy" sx={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 1 }} />
+                      )}
+                    </TableCell>
+                    <TableCell>{p.name}</TableCell>
+                    <TableCell>{storeNameById[p.storeId] || p.storeId}</TableCell>
+                    <TableCell align="right">{formatMoney(p.price, currencyByStoreId[p.storeId])}/{unitTypeShortLabel(p.unitType)}</TableCell>
+                    <TableCell align="right">{p.quantity} {p.unit}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={p.status}
+                        color={p.status === PRODUCT_STATUS.ACTIVE ? 'success' : 'error'}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <IconButton onClick={() => openEdit(p)}><EditIcon /></IconButton>
+                      <IconButton onClick={() => remove(p.id)}><DeleteIcon /></IconButton>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          {filtered.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
+        </>
       )}
 
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">

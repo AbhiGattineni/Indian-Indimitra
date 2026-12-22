@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import {
   Box, Typography, Table, TableBody, TableCell, TableHead, TableRow, Select, MenuItem, TableContainer,
   CircularProgress, Chip, Stack, Dialog, DialogTitle, DialogContent, DialogActions,
-  FormGroup, FormControlLabel, Checkbox, Button, Alert,
+  FormGroup, FormControlLabel, Checkbox, Button, Alert, TablePagination,
 } from '@mui/material';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import {
   listUsers, setUserRole, listStores, setStoreFdmUids,
 } from '../../firebase/db';
 import { ROLES } from '../../lib/constants';
+import { usePagination } from '../../hooks/usePagination';
 
 export default function Users() {
   const [users, setUsers] = useState([]);
@@ -25,6 +26,11 @@ export default function Users() {
     setLoading(false);
   };
   useEffect(() => { load(); }, []);
+
+  const pager = usePagination(users, {
+    initialPageSize: 25,
+    pageSizeOptions: [10, 25, 50, 100],
+  });
 
   const storesForFdm = (uid) => stores.filter((s) => (s.fdmUids || []).includes(uid));
 
@@ -96,7 +102,7 @@ export default function Users() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {users.map((u) => {
+            {pager.pagedItems.map((u) => {
               const assigned = u.role === ROLES.FDM ? storesForFdm(u.id) : [];
               return (
                 <TableRow key={u.id}>
@@ -129,6 +135,7 @@ export default function Users() {
           </TableBody>
         </Table>
       </TableContainer>
+      {users.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
 
       {/* Pick which stores this FDM manages (required to promote to FDM). */}
       <Dialog open={!!assign} onClose={() => { setAssign(null); load(); }} fullWidth maxWidth="xs">
