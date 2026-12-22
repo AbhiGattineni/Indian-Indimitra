@@ -1,9 +1,11 @@
 // Aggregate rating + review list for one product. Renders nothing if the
 // product has no reviews yet.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, Typography, Rating, Divider } from '@mui/material';
 import { listReviewsByProduct } from '../firebase/db';
 import { aggregateRatings } from '../lib/reviews';
+import { usePagination } from '../hooks/usePagination';
+import ListPagination from './ListPagination';
 
 function formatDate(value) {
   const d = value?.toDate ? value.toDate() : new Date(value);
@@ -19,9 +21,14 @@ export default function ProductReviews({ productId }) {
     listReviewsByProduct(productId).then(setReviews).catch(() => setReviews([]));
   }, [productId]);
 
+  const sorted = useMemo(
+    () => (reviews ? [...reviews].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)) : []),
+    [reviews]
+  );
+  const pager = usePagination(sorted, { initialPageSize: 5, resetDeps: [productId] });
+
   if (!reviews || reviews.length === 0) return null;
 
-  const sorted = [...reviews].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const { avg, count } = aggregateRatings(reviews);
 
   return (
@@ -35,7 +42,7 @@ export default function ProductReviews({ productId }) {
           {avg.toFixed(1)} · {count} review{count === 1 ? '' : 's'}
         </Typography>
       </Box>
-      {sorted.map((r, i) => (
+      {pager.pagedItems.map((r, i) => (
         <Box key={r.id}>
           {i > 0 && <Divider sx={{ my: 1 }} />}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -48,6 +55,17 @@ export default function ProductReviews({ productId }) {
           )}
         </Box>
       ))}
+      <ListPagination
+        page={pager.page}
+        pageCount={pager.pageCount}
+        total={pager.total}
+        startIndex={pager.startIndex}
+        endIndex={pager.endIndex}
+        onPageChange={pager.setPage}
+        label="reviews"
+        size="small"
+        sx={{ mt: 2 }}
+      />
     </Box>
   );
 }

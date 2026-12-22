@@ -5,8 +5,9 @@
 import { useMemo, useState } from 'react';
 import {
   Box, Grid, Card, CardContent, Typography, TextField, MenuItem, Chip, Rating,
-  Table, TableBody, TableCell, TableHead, TableRow, TableContainer, LinearProgress,
+  Table, TableBody, TableCell, TableHead, TableRow, TableContainer, TablePagination, LinearProgress,
 } from '@mui/material';
+import { usePagination } from '../hooks/usePagination';
 
 function reviewDate(review) {
   const value = review.createdAt || review.updatedAt;
@@ -66,6 +67,12 @@ export default function ReviewsAnalytics({ reviews, productsById = {}, storesByI
     });
     return sorted;
   }, [enriched, ratingFilter, storeFilter, dateFrom, dateTo, search, sortBy]);
+
+  const pager = usePagination(filtered, {
+    initialPageSize: 20,
+    pageSizeOptions: [10, 20, 50, 100],
+    resetDeps: [ratingFilter, storeFilter, dateFrom, dateTo, search, sortBy],
+  });
 
   return (
     <Box>
@@ -172,7 +179,7 @@ export default function ReviewsAnalytics({ reviews, productsById = {}, storesByI
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((r) => (
+            {pager.pagedItems.map((r) => (
               <TableRow key={r.id}>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(r._date)}</TableCell>
                 <TableCell>{r._product?.name || r.productId}</TableCell>
@@ -196,6 +203,7 @@ export default function ReviewsAnalytics({ reviews, productsById = {}, storesByI
           </TableBody>
         </Table>
       </TableContainer>
+      {filtered.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
     </Box>
   );
 }

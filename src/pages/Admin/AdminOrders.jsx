@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Box, Typography, Table, TableBody, TableCell, TableHead, TableRow, MenuItem, TextField,
-  CircularProgress, Chip, TableContainer,
+  CircularProgress, Chip, TableContainer, TablePagination,
 } from '@mui/material';
 import { listAllOrders } from '../../firebase/db';
 import { formatMoney, cartWeightKg } from '../../lib/calculations';
@@ -10,6 +10,7 @@ import { ORDER_STATUS, paymentLabel, storeCurrency } from '../../lib/constants';
 import { orderWasEdited } from '../../lib/orderDiff';
 import OrderStatusChip from '../../components/OrderStatusChip';
 import AdminOrderDetailDialog from '../../components/AdminOrderDetailDialog';
+import { usePagination } from '../../hooks/usePagination';
 
 export default function AdminOrders() {
   const [orders, setOrders] = useState([]);
@@ -30,11 +31,16 @@ export default function AdminOrders() {
     setSelected((prev) => (prev ? all.find((o) => o.id === prev.id) || null : null));
   };
 
+  const shown = filter === 'all' ? orders : orders.filter((o) => o.status === filter);
+  const pager = usePagination(shown, {
+    initialPageSize: 25,
+    pageSizeOptions: [10, 25, 50, 100],
+    resetDeps: [filter],
+  });
+
   if (loading) {
     return <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6 }}><CircularProgress /></Box>;
   }
-
-  const shown = filter === 'all' ? orders : orders.filter((o) => o.status === filter);
 
   return (
     <Box>
@@ -63,7 +69,7 @@ export default function AdminOrders() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {shown.map((o) => (
+            {pager.pagedItems.map((o) => (
               <TableRow key={o.id} hover onClick={() => setSelected(o)} sx={{ cursor: 'pointer' }}>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatIST(o.createdAt)}</TableCell>
                 <TableCell>#{o.id.slice(0, 6)}</TableCell>
@@ -87,6 +93,7 @@ export default function AdminOrders() {
           </TableBody>
         </Table>
       </TableContainer>
+      {shown.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
       <AdminOrderDetailDialog order={selected} onClose={() => setSelected(null)} onChanged={handleChanged} />
     </Box>
   );

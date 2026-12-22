@@ -7,8 +7,9 @@
 import { useMemo, useState } from 'react';
 import {
   Box, Grid, Card, CardContent, Typography, TextField, MenuItem, Chip, Rating,
-  Table, TableBody, TableCell, TableHead, TableRow, TableContainer, LinearProgress,
+  Table, TableBody, TableCell, TableHead, TableRow, TableContainer, TablePagination, LinearProgress,
 } from '@mui/material';
+import { usePagination } from '../hooks/usePagination';
 
 function feedbackDate(entry) {
   const value = entry.createdAt || entry.updatedAt;
@@ -72,6 +73,12 @@ export default function OrderFeedbackAnalytics({ feedback, ordersById = {}, stor
     });
     return sorted;
   }, [enriched, ratingFilter, storeFilter, dateFrom, dateTo, search, sortBy]);
+
+  const pager = usePagination(filtered, {
+    initialPageSize: 20,
+    pageSizeOptions: [10, 20, 50, 100],
+    resetDeps: [ratingFilter, storeFilter, dateFrom, dateTo, search, sortBy],
+  });
 
   return (
     <Box>
@@ -183,7 +190,7 @@ export default function OrderFeedbackAnalytics({ feedback, ordersById = {}, stor
             </TableRow>
           </TableHead>
           <TableBody>
-            {filtered.map((f) => (
+            {pager.pagedItems.map((f) => (
               <TableRow key={f.id}>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(f._date)}</TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>#{f.orderId.slice(0, 6)}</TableCell>
@@ -207,6 +214,7 @@ export default function OrderFeedbackAnalytics({ feedback, ordersById = {}, stor
           </TableBody>
         </Table>
       </TableContainer>
+      {filtered.length > 0 && <TablePagination {...pager.tablePaginationProps} />}
     </Box>
   );
 }

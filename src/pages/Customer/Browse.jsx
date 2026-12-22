@@ -26,6 +26,8 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { storePath, findStoreByKey } from '../../lib/storeLinks';
 import StoreImageSlider from '../../components/StoreImageSlider';
 import ProductModal from '../../components/ProductModal';
+import ListPagination from '../../components/ListPagination';
+import { usePagination } from '../../hooks/usePagination';
 
 export default function Browse() {
   const {
@@ -49,6 +51,7 @@ export default function Browse() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const promptedRef = useRef(false);
   const lastLoggedSearchRef = useRef('');
+  const catalogTopRef = useRef(null);
 
   useEffect(() => { ensureStores(); }, [ensureStores]);
 
@@ -117,6 +120,11 @@ export default function Browse() {
     const matchCat = selectedCategories.length === 0 || selectedCategories.includes(p.categoryId);
     return matchName && matchCat;
   });
+  const selectedCatsKey = selectedCategories.join(',');
+  const pager = usePagination(filtered, {
+    initialPageSize: 24,
+    resetDeps: [search, selectedCatsKey, store?.id],
+  });
 
   // Save customer search queries alongside their entered US ZIP code (if any)
   // and result count so Admin can track unmet item demand by area/store.
@@ -176,7 +184,7 @@ export default function Browse() {
       )}
 
       {/* Section header */}
-      <Box sx={{ textAlign: { xs: 'left', sm: 'center' }, mb: { xs: 2.5, sm: 3.5 } }}>
+      <Box ref={catalogTopRef} sx={{ textAlign: { xs: 'left', sm: 'center' }, mb: { xs: 2.5, sm: 3.5 }, scrollMarginTop: 84 }}>
         <Typography variant="overline">Explore the collection</Typography>
         <Typography variant="h4" component="h2" sx={{ fontSize: { xs: '1.7rem', sm: '2.2rem' }, mt: 0.25 }}>
           {sectionTitle}
@@ -188,7 +196,9 @@ export default function Browse() {
         </Box>
         {!loading && store && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontVariantNumeric: 'tabular-nums' }}>
-            Showing {filtered.length} {filtered.length === 1 ? 'product' : 'products'}
+            {pager.pageCount > 1
+              ? `Showing ${pager.startIndex + 1}–${pager.endIndex} of ${pager.total} products`
+              : `Showing ${filtered.length} ${filtered.length === 1 ? 'product' : 'products'}`}
           </Typography>
         )}
       </Box>
@@ -283,19 +293,31 @@ export default function Browse() {
           {!store && <Button variant="contained" onClick={() => openSwitcher(false)} sx={{ mt: 2 }}>Choose a store</Button>}
         </Box>
       ) : (
-        <Grid container spacing={{ xs: 1.5, sm: 2.5, md: 3 }}>
-          {filtered.map((p) => (
-            <Grid item xs={6} sm={4} md={3} key={p.id}>
-              <ProductCard
-                product={p}
-                currency={currency}
-                categoryName={categoryName[p.categoryId]}
-                rating={ratings[p.id]}
-                onOpen={() => setSelectedProduct(p)}
-              />
-            </Grid>
-          ))}
-        </Grid>
+        <>
+          <Grid container spacing={{ xs: 1.5, sm: 2.5, md: 3 }}>
+            {pager.pagedItems.map((p) => (
+              <Grid item xs={6} sm={4} md={3} key={p.id}>
+                <ProductCard
+                  product={p}
+                  currency={currency}
+                  categoryName={categoryName[p.categoryId]}
+                  rating={ratings[p.id]}
+                  onOpen={() => setSelectedProduct(p)}
+                />
+              </Grid>
+            ))}
+          </Grid>
+          <ListPagination
+            page={pager.page}
+            pageCount={pager.pageCount}
+            total={pager.total}
+            startIndex={pager.startIndex}
+            endIndex={pager.endIndex}
+            onPageChange={pager.setPage}
+            label="products"
+            scrollTargetRef={catalogTopRef}
+          />
+        </>
       )}
 
       <ProductModal

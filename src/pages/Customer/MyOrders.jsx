@@ -21,6 +21,8 @@ import OrderItemsEditLog from '../../components/OrderItemsEditLog';
 import EditOrderDialog from '../../components/EditOrderDialog';
 import TrackingStatus from '../../components/TrackingStatus';
 import ReviewOrderDialog from '../../components/ReviewOrderDialog';
+import ListPagination from '../../components/ListPagination';
+import { usePagination } from '../../hooks/usePagination';
 import { HERITAGE as H } from '../../theme';
 
 export default function MyOrders() {
@@ -31,6 +33,7 @@ export default function MyOrders() {
   const [reviewingOrder, setReviewingOrder] = useState(null);
   const [reviewedProductIds, setReviewedProductIds] = useState(new Set());
   const [reviewedOrderIds, setReviewedOrderIds] = useState(new Set());
+  const pager = usePagination(orders, { initialPageSize: 10 });
 
   const load = async () => {
     setLoading(true);
@@ -70,7 +73,7 @@ export default function MyOrders() {
           <Typography color="text.secondary">Your orders will show up here once you place one.</Typography>
         </Box>
       )}
-      {orders.map((o) => {
+      {pager.pagedItems.map((o) => {
         // packedWeightKg/packagingFee only exist on orders placed after
         // packaging tracking shipped -- older orders fall back to the raw
         // product weight with no packaging breakdown.
@@ -151,6 +154,15 @@ export default function MyOrders() {
         </Accordion>
         );
       })}
+      <ListPagination
+        page={pager.page}
+        pageCount={pager.pageCount}
+        total={pager.total}
+        startIndex={pager.startIndex}
+        endIndex={pager.endIndex}
+        onPageChange={pager.setPage}
+        label="orders"
+      />
       <EditOrderDialog order={editing} onClose={() => setEditing(null)} onSaved={load} />
       <ReviewOrderDialog
         order={reviewingOrder}
