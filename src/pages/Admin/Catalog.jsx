@@ -30,7 +30,6 @@ import {
 import PackagingChartEditor from '../../components/PackagingChartEditor';
 import StoreCategoriesEditor from '../../components/StoreCategoriesEditor';
 import StoreBannersEditor from '../../components/StoreBannersEditor';
-import AddressAutocomplete from '../../components/AddressAutocomplete';
 import {
   slugify, storeSlug, storeUrl, slugProblem,
 } from '../../lib/storeLinks';
@@ -446,25 +445,10 @@ function StoresTab({ stores, onSaved }) {
             />
             <TextField label="Description" multiline rows={2} value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            <AddressAutocomplete
-              label="Pickup / store address (Google Search)"
+            <TextField
+              label="Pickup / store address"
               value={form.pickupAddress}
-              countryCode={form.storeType === STORE_TYPES.US_GROCERY ? 'US' : 'IN'}
-              onChangeText={(pickupAddress) => setForm((f) => ({ ...f, pickupAddress }))}
-              onSelectPlace={(parsed) => {
-                const zip = normalizeUsZip(parsed.pincode);
-                setForm((f) => ({
-                  ...f,
-                  pickupAddress: parsed.formattedAddress || [parsed.line, parsed.city, parsed.pincode].filter(Boolean).join(', '),
-                  ...(f.storeType === STORE_TYPES.US_GROCERY && zip
-                    ? {
-                        baseZip: f.baseZip || zip,
-                        serviceableZipsText: f.serviceableZipsText.trim() ? f.serviceableZipsText : zip,
-                      }
-                    : {}),
-                }));
-              }}
-              helperText="Start typing and pick the store address from Google suggestions."
+              onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })}
             />
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField
@@ -549,25 +533,10 @@ function StoresTab({ stores, onSaved }) {
               onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} />
             <TextField label="Description" multiline rows={2} value={addForm.description}
               onChange={(e) => setAddForm({ ...addForm, description: e.target.value })} />
-            <AddressAutocomplete
-              label="Pickup / store address (Google Search)"
+            <TextField
+              label="Pickup / store address"
               value={addForm.pickupAddress}
-              countryCode={addForm.storeType === STORE_TYPES.US_GROCERY ? 'US' : 'IN'}
-              onChangeText={(pickupAddress) => setAddForm((f) => ({ ...f, pickupAddress }))}
-              onSelectPlace={(parsed) => {
-                const zip = normalizeUsZip(parsed.pincode);
-                setAddForm((f) => ({
-                  ...f,
-                  pickupAddress: parsed.formattedAddress || [parsed.line, parsed.city, parsed.pincode].filter(Boolean).join(', '),
-                  ...(f.storeType === STORE_TYPES.US_GROCERY && zip
-                    ? {
-                        baseZip: f.baseZip || zip,
-                        serviceableZipsText: f.serviceableZipsText.trim() ? f.serviceableZipsText : zip,
-                      }
-                    : {}),
-                }));
-              }}
-              helperText="Start typing and pick the store address from Google suggestions."
+              onChange={(e) => setAddForm({ ...addForm, pickupAddress: e.target.value })}
             />
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField
