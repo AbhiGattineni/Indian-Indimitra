@@ -6,7 +6,6 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { createStore, getStoreByOwner } from '../../firebase/db';
 import { STORE_STATUS, STORE_TYPES, STORE_TYPE_LABELS } from '../../lib/constants';
 import { normalizeUsZip, parseServiceableZips } from '../../lib/usGrocery';
-import AddressAutocomplete from '../../components/AddressAutocomplete';
 
 export default function BecomeSeller() {
   const { user } = useAuthStore();
@@ -115,25 +114,10 @@ export default function BecomeSeller() {
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <TextField label="Description" multiline rows={2} value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <AddressAutocomplete
-            label="Pickup / store address (Google Search)"
+          <TextField
+            label="Pickup / store address"
             value={form.pickupAddress}
-            countryCode={form.storeType === STORE_TYPES.US_GROCERY ? 'US' : 'IN'}
-            onChangeText={(pickupAddress) => setForm((f) => ({ ...f, pickupAddress }))}
-            onSelectPlace={(parsed) => {
-              const zip = normalizeUsZip(parsed.pincode);
-              setForm((f) => ({
-                ...f,
-                pickupAddress: parsed.formattedAddress || [parsed.line, parsed.city, parsed.pincode].filter(Boolean).join(', '),
-                ...(f.storeType === STORE_TYPES.US_GROCERY && zip
-                  ? {
-                      baseZip: f.baseZip || zip,
-                      serviceableZipsText: f.serviceableZipsText.trim() ? f.serviceableZipsText : zip,
-                    }
-                  : {}),
-              }));
-            }}
-            helperText="Start typing and pick your store address from Google suggestions."
+            onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })}
           />
           <Box sx={{ display: 'flex', gap: 2 }}>
             <TextField
