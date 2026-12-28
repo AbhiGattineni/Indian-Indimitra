@@ -76,6 +76,8 @@ export default function StorefrontHeader() {
   ].filter(Boolean);
   const initial = (profile?.displayName || profile?.email || user?.email || '?').charAt(0).toUpperCase();
 
+  const isHome = location.pathname === '/';
+
   const switcher = (
     <Button
       onClick={() => openSwitcher(false)}
@@ -90,12 +92,14 @@ export default function StorefrontHeader() {
       <StorefrontIcon sx={{ fontSize: 18, color: H.terracotta.main, mr: 1, display: { xs: 'none', sm: 'block' } }} />
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ display: { xs: 'none', md: 'block' }, fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', color: H.brass.dark }}>
-          {selectedStore && isUsGroceryStore(selectedStore) && usZipCode
-            ? `SHOPPING FROM · ZIP ${usZipCode}`
-            : 'SHOPPING FROM'}
+          {isHome
+            ? (usZipCode ? `MARKETPLACE · US ZIP ${usZipCode}` : 'MARKETPLACE')
+            : (selectedStore && isUsGroceryStore(selectedStore) && usZipCode
+              ? `SHOPPING FROM · ZIP ${usZipCode}`
+              : 'SHOPPING FROM')}
         </Typography>
         <Typography noWrap sx={{ fontWeight: 700, fontSize: { xs: '0.88rem', sm: '0.95rem' } }}>
-          {selectedStore?.name || 'Choose a store'}
+          {isHome ? 'Browse stores' : (selectedStore?.name || 'Choose a store')}
         </Typography>
       </Box>
     </Button>

@@ -3,7 +3,7 @@ import {
   Box, Typography, Tabs, Tab, Table, TableBody, TableCell, TableHead, TableRow, IconButton, TableContainer,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, Stack, Chip, Button,
   CircularProgress, Alert, InputAdornment, FormControl, InputLabel, Select, OutlinedInput, Checkbox, ListItemText,
-  TablePagination,
+  TablePagination, Switch, FormControlLabel, Tooltip,
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -24,6 +24,7 @@ import { formatMoney, effectiveMargin } from '../../lib/calculations';
 import {
   PRODUCT_STATUS, STORE_STATUS, ROLES, UNIT_TYPES, unitTypeShortLabel,
   STORE_TYPES, STORE_TYPE_LABELS, storeTypeOf, isUsGroceryStore, storeCurrency, currencySymbol,
+  isStoreListed,
 } from '../../lib/constants';
 import {
   normalizeUsZip, parseServiceableZips, formatServiceableZips,
@@ -120,7 +121,7 @@ const EMPTY_STORE = {
   storeType: STORE_TYPES.INDIAN_PRODUCTS,
   name: '', description: '', pickupAddress: '', shippingFlatFee: 0, freeShippingThreshold: 0,
   baseZip: '', serviceableZipsText: '', sortPriority: 100,
-  approvalStatus: STORE_STATUS.PENDING, fdmUids: [], slug: '',
+  approvalStatus: STORE_STATUS.PENDING, listed: true, fdmUids: [], slug: '',
 };
 
 const EMPTY_NEW_STORE = {
@@ -147,6 +148,7 @@ function StoresTab({ stores, onSaved }) {
   const [seeding, setSeeding] = useState(false);
   const [seedMsg, setSeedMsg] = useState('');
   const [seedTarget, setSeedTarget] = useState('');
+  const [togglingId, setTogglingId] = useState(null);
   const adminUser = useAuthStore((s) => s.user);
   const refreshGlobalStores = useStoreSelection((s) => s.refreshStores);
 
@@ -230,6 +232,7 @@ function StoresTab({ stores, onSaved }) {
       baseZip: s.baseZip || '',
       serviceableZipsText: formatServiceableZips(s.serviceableZips || []),
       sortPriority: s.sortPriority ?? 100,
+      listed: isStoreListed(s),
       fdmUids: s.fdmUids || [],
       slug: storeSlug(s),
     });
@@ -238,6 +241,25 @@ function StoresTab({ stores, onSaved }) {
   };
 
   const openAdd = () => { setAddForm(EMPTY_NEW_STORE); setAddError(''); setAddOpen(true); };
+
+  const toggleStoreListed = async (store) => {
+    const currentlyListed = isStoreListed(store);
+    const nextListed = !currentlyListed;
+    if (!nextListed) {
+      const ok = window.confirm(
+        `Delist "${store.name}" from the storefront?\n\nCustomers will no longer see this store or its products, while all past orders, reviews, and history remain intact. You can re-list it anytime.`
+      );
+      if (!ok) return;
+    }
+    setTogglingId(store.id);
+    try {
+      await updateStore(store.id, { listed: nextListed });
+      await refreshGlobalStores();
+      onSaved();
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   // Onboard a business directly (skipping the pending-approval queue): looks
   // up the owner by email (or leaves the store waiting for them), promotes
@@ -285,6 +307,7 @@ function StoresTab({ stores, onSaved }) {
         sortPriority: isUs ? (Number(addForm.sortPriority) || 100) : 100,
         images: [],
         approvalStatus: STORE_STATUS.APPROVED,
+        listed: true,
         fdmUids: addForm.fdmUids,
       });
       if (owner) {
@@ -292,6 +315,7 @@ function StoresTab({ stores, onSaved }) {
       } else {
         await addPendingStoreOwner(email, ref.id);
       }
+      await refreshGlobalStores();
       setAddOpen(false);
       onSaved();
     } catch (e) {
@@ -334,8 +358,10 @@ function StoresTab({ stores, onSaved }) {
         serviceableZips: parsedZips,
         sortPriority: isUs ? (Number(form.sortPriority) || 100) : 100,
         approvalStatus: form.approvalStatus,
+        listed: Boolean(form.listed),
         fdmUids: form.fdmUids,
       });
+      await refreshGlobalStores();
       setOpen(false);
       onSaved();
     } catch (e) {
@@ -385,6 +411,7 @@ function StoresTab({ stores, onSaved }) {
               <TableCell align="right">Flat shipping</TableCell>
               <TableCell align="right">Free-ship over</TableCell>
               <TableCell>Status</TableCell>
+              <TableCell>Visibility</TableCell>
               <TableCell />
             </TableRow>
           </TableHead>
@@ -393,8 +420,9 @@ function StoresTab({ stores, onSaved }) {
               const isUs = isUsGroceryStore(s);
               const cur = storeCurrency(s);
               const zipCount = Array.isArray(s.serviceableZips) ? s.serviceableZips.length : 0;
+              const listed = isStoreListed(s);
               return (
-              <TableRow key={s.id}>
+              <TableRow key={s.id} sx={{ opacity: listed ? 1 : 0.65 }}>
                 <TableCell>{s.name}</TableCell>
                 <TableCell>
                   <Chip
@@ -408,6 +436,26 @@ function StoresTab({ stores, onSaved }) {
                 <TableCell align="right">{formatMoney(s.shippingFlatFee, cur)}</TableCell>
                 <TableCell align="right">{formatMoney(s.freeShippingThreshold, cur)}</TableCell>
                 <TableCell><Chip size="small" label={s.approvalStatus} /></TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                  <Tooltip title={listed ? 'Click to delist store from storefront (keeps order history)' : 'Click to list store back on storefront'}>
+                    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                      <Switch
+                        size="small"
+                        color="success"
+                        checked={listed}
+                        disabled={togglingId === s.id}
+                        onChange={() => toggleStoreListed(s)}
+                        inputProps={{ 'aria-label': listed ? `Delist ${s.name}` : `List ${s.name}` }}
+                      />
+                      <Chip
+                        size="small"
+                        label={listed ? 'Listed' : 'Delisted'}
+                        color={listed ? 'success' : 'default'}
+                        variant={listed ? 'filled' : 'outlined'}
+                      />
+                    </Box>
+                  </Tooltip>
+                </TableCell>
                 <TableCell align="right">
                   <IconButton onClick={() => openEdit(s)}><EditIcon /></IconButton>
                   <IconButton onClick={() => copyLink(s)} title={copiedId === s.id ? 'Copied!' : `Copy store link (/store/${storeSlug(s)})`} color={copiedId === s.id ? 'success' : 'default'}>
@@ -507,6 +555,16 @@ function StoresTab({ stores, onSaved }) {
               onChange={(e) => setForm({ ...form, approvalStatus: e.target.value })}>
               {Object.values(STORE_STATUS).map((v) => <MenuItem key={v} value={v}>{v}</MenuItem>)}
             </TextField>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="success"
+                  checked={Boolean(form.listed)}
+                  onChange={(e) => setForm({ ...form, listed: e.target.checked })}
+                />
+              }
+              label={form.listed ? 'Listed on storefront (visible to customers)' : 'Delisted (hidden from customers; past orders & history preserved)'}
+            />
             <FdmAssignSelect
               idPrefix="edit-store"
               fdms={fdms}
@@ -657,13 +715,13 @@ function StoresTab({ stores, onSaved }) {
 /* ---------------- Products ---------------- */
 
 const EMPTY_PRODUCT = {
-  name: '', description: '', categoryId: '', unitType: 'weight', price: 0, margin: 0,
+  name: '', description: '', categoryId: '', unitType: 'weight', price: 0, margin: 0, compareAtPrice: '',
   weightPerUnitKg: '', quantity: 0, unit: 'unit', images: [],
   status: PRODUCT_STATUS.ACTIVE, warning: '',
 };
 
 const EMPTY_NEW_PRODUCT = {
-  storeId: '', name: '', description: '', categoryId: '', unitType: 'weight', price: 0, margin: 0,
+  storeId: '', name: '', description: '', categoryId: '', unitType: 'weight', price: 0, margin: 0, compareAtPrice: '',
   weightPerUnitKg: '', quantity: 0, unit: 'unit',
   status: PRODUCT_STATUS.ACTIVE, warning: '', images: [],
 };
@@ -685,7 +743,13 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
 
   const openEdit = (p) => {
     setEditing(p);
-    setForm({ ...EMPTY_PRODUCT, ...p, margin: effectiveMargin(p), images: productImages(p) });
+    setForm({
+      ...EMPTY_PRODUCT,
+      ...p,
+      margin: effectiveMargin(p),
+      compareAtPrice: p.compareAtPrice || '',
+      images: productImages(p),
+    });
     setError('');
     setOpen(true);
   };
@@ -728,6 +792,7 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
         unitType: addForm.unitType,
         price: Number(addForm.price) || 0,
         margin: Number(addForm.margin) || 0,
+        compareAtPrice: Number(addForm.compareAtPrice) || 0,
         weightPerUnitKg: addForm.unitType === 'weight' ? 0 : Number(addForm.weightPerUnitKg) || 0,
         quantity: Number(addForm.quantity) || 0,
         unit: addForm.unit,
@@ -755,6 +820,7 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
       await updateProduct(editing.id, {
         name: form.name, description: form.description, categoryId: form.categoryId,
         unitType: form.unitType, price: Number(form.price) || 0, margin: Number(form.margin) || 0,
+        compareAtPrice: Number(form.compareAtPrice) || 0,
         weightPerUnitKg: form.unitType === 'weight' ? 0 : Number(form.weightPerUnitKg) || 0,
         quantity: Number(form.quantity) || 0,
         unit: form.unit, ...imageFields(form.images), status: form.status, warning: form.warning,
@@ -902,6 +968,14 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
                 helperText="Added to seller price; customers see the combined price only."
               />
             </Box>
+            <TextField
+              label={`Original / MRP price (${currencySymbol(currencyByStoreId[editing?.storeId])}/${unitTypeShortLabel(form.unitType)}, optional)`}
+              type="number"
+              value={form.compareAtPrice}
+              onChange={(e) => setForm({ ...form, compareAtPrice: e.target.value })}
+              helperText="Set higher than the customer price to show a % OFF badge and feature this item under Best Deals."
+              fullWidth
+            />
             {form.unitType !== 'weight' && !isUsGroceryStore(stores.find((s) => s.id === editing?.storeId)) && (
               <TextField
                 label={`Shipping weight per ${unitTypeShortLabel(form.unitType)} (kg)`} type="number"
@@ -983,6 +1057,14 @@ function ProductsTab({ products, categories, stores, storeNameById, currencyBySt
                 helperText="Added to seller price; customers see the combined price only."
               />
             </Box>
+            <TextField
+              label={`Original / MRP price (${currencySymbol(currencyByStoreId[addForm.storeId])}/${unitTypeShortLabel(addForm.unitType)}, optional)`}
+              type="number"
+              value={addForm.compareAtPrice}
+              onChange={(e) => setAddForm({ ...addForm, compareAtPrice: e.target.value })}
+              helperText="Set higher than the customer price to show a % OFF badge and feature this item under Best Deals."
+              fullWidth
+            />
             {addForm.unitType !== 'weight' && !isUsGroceryStore(stores.find((s) => s.id === addForm.storeId)) && (
               <TextField
                 label={`Shipping weight per ${unitTypeShortLabel(addForm.unitType)} (kg)`} type="number"

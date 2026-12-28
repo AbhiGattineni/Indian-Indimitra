@@ -9,9 +9,8 @@ import { ROLES } from './lib/constants';
 // Public / auth
 import SignIn from './pages/Auth/SignIn';
 import NotAuthorized from './pages/Auth/NotAuthorized';
-// Landing gateway + NRI services
-// Landing gateway (Delivery / Services) and the Services page are off for
-// now: '/' opens the store picker directly. Files kept for later.
+// Marketplace landing page
+import Home from './pages/Landing/Home';
 import { useStoreSelection } from './store/useStoreSelection';
 import { storePath } from './lib/storeLinks';
 // Customer
@@ -54,7 +53,7 @@ export default function App() {
     <Layout>
       <Routes>
         {/* Public */}
-        <Route path="/" element={<Browse />} />
+        <Route path="/" element={<Home />} />
         <Route path="/store/:storeId" element={<Browse />} />
         <Route path="/delivery" element={<DeliveryRedirect />} />
         <Route path="/services" element={<Navigate to="/" replace />} />

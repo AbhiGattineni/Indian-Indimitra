@@ -67,6 +67,18 @@ export function customerPrice(product) {
   return Number(product?.price || 0) + effectiveMargin(product);
 }
 
+// Optional "Original / MRP" price for Best Deals badges and strikethrough pricing.
+// Returns null unless compareAtPrice is strictly greater than the customer price.
+export function productDiscount(product) {
+  const compareAtPrice = Number(product?.compareAtPrice || 0);
+  const current = customerPrice(product);
+  if (!(compareAtPrice > current && current > 0)) return null;
+  const savings = +(compareAtPrice - current).toFixed(2);
+  const percent = Math.round((savings / compareAtPrice) * 100);
+  if (percent <= 0) return null;
+  return { compareAtPrice, savings, percent };
+}
+
 // Physical shipping weight (kg) for one cart line. Weight-priced items ARE
 // their own shipping weight; piece/volume items convert via
 // weightPerUnitKg (kg per piece, or kg per litre), captured on the product

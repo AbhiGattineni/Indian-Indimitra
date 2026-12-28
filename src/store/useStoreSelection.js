@@ -2,7 +2,7 @@
 // switcher and Browse both read from here. Selection persists across reloads.
 import { create } from 'zustand';
 import { listStores } from '../firebase/db';
-import { STORE_STATUS, isUsGroceryStore } from '../lib/constants';
+import { STORE_STATUS, isUsGroceryStore, isStoreListed } from '../lib/constants';
 import { normalizeUsZip, storeServesZip } from '../lib/usGrocery';
 import { useCartStore } from './useCartStore';
 
@@ -23,9 +23,7 @@ export const useStoreSelection = create((set, get) => ({
   usZipCode: readSavedZip(),
 
   // Shared store-switcher modal state, so any page (not just the navbar) can
-  // open it -- e.g. Browse.jsx forces it open (mandatory) when no store is
-  // selected yet, or when a customer lands on a direct US Grocery store link
-  // without a verified serviceable ZIP code.
+  // open it -- e.g. when switching stores from the header or verifying a US ZIP.
   switcherOpen: false,
   switcherMandatory: false,
   switcherInitialView: null, // null -> 2-box home ('home'), 'us', or 'indian'
@@ -62,16 +60,15 @@ export const useStoreSelection = create((set, get) => ({
     set({ usZipCode: zip });
   },
 
-  // Load approved stores once and resolve the active one from what's
-  // persisted -- no silent fallback to "the first store" anymore, so a
-  // customer with nothing chosen yet gets prompted (StoreSwitcherModal)
-  // rather than landing in an arbitrary store. For US Grocery stores, also
-  // require a persisted serviceable ZIP code.
+  // Load approved, listed stores once and resolve any persisted selection.
+  // Delisted stores are excluded from customer browsing while their history
+  // stays intact in Firestore.
   ensureStores: async () => {
     if (get().loaded || get().loading) return;
     set({ loading: true });
     try {
-      const stores = await listStores(STORE_STATUS.APPROVED);
+      const approved = await listStores(STORE_STATUS.APPROVED);
+      const stores = approved.filter(isStoreListed);
       const savedId = localStorage.getItem(LS_KEY);
       const savedZip = get().usZipCode;
       let current = stores.find((s) => s.id === savedId) || null;
@@ -95,9 +92,13 @@ export const useStoreSelection = create((set, get) => ({
   },
 
   refreshStores: async () => {
-    const stores = await listStores(STORE_STATUS.APPROVED);
+    const approved = await listStores(STORE_STATUS.APPROVED);
+    const stores = approved.filter(isStoreListed);
     const currentId = get().selectedStore?.id;
-    const updatedCurrent = currentId ? (stores.find((s) => s.id === currentId) || get().selectedStore) : null;
+    const updatedCurrent = currentId ? (stores.find((s) => s.id === currentId) || null) : null;
+    if (currentId && !updatedCurrent) {
+      try { localStorage.removeItem(LS_KEY); } catch { /* ignore */ }
+    }
     set({ stores, selectedStore: updatedCurrent });
   },
 }));

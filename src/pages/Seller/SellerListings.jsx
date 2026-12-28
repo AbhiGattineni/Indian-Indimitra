@@ -25,6 +25,7 @@ import {
 
 const EMPTY = {
   name: '', description: '', categoryId: '', unitType: 'weight', price: 0, margin: 0,
+  compareAtPrice: '',
   weightPerUnitKg: '', quantity: 0, unit: 'unit', images: [],
   status: PRODUCT_STATUS.ACTIVE, warning: '',
 };
@@ -71,7 +72,13 @@ export default function SellerListings({ storeOverride }) {
   const openNew = () => { setEditing(null); setForm(EMPTY); setError(''); setOpen(true); };
   const openEdit = (p) => {
     setEditing(p);
-    setForm({ ...EMPTY, ...p, margin: effectiveMargin(p), images: productImages(p) });
+    setForm({
+      ...EMPTY,
+      ...p,
+      margin: effectiveMargin(p),
+      compareAtPrice: p.compareAtPrice || '',
+      images: productImages(p),
+    });
     setError('');
     setOpen(true);
   };
@@ -86,6 +93,7 @@ export default function SellerListings({ storeOverride }) {
       storeId: store.id,
       name: form.name, description: form.description, categoryId: form.categoryId,
       unitType: form.unitType, price: Number(form.price) || 0, margin: Number(form.margin) || 0,
+      compareAtPrice: Number(form.compareAtPrice) || 0,
       weightPerUnitKg: form.unitType === 'weight' ? 0 : Number(form.weightPerUnitKg) || 0,
       quantity: Number(form.quantity) || 0,
       unit: form.unit, ...imageFields(form.images), status: form.status, warning: form.warning,
@@ -244,6 +252,14 @@ export default function SellerListings({ storeOverride }) {
                 helperText="Added to the seller price; customers see the combined price only."
               />
             </Box>
+            <TextField
+              label={`Original / MRP price — optional (${sym}/${unitTypeShortLabel(form.unitType)})`}
+              type="number"
+              value={form.compareAtPrice}
+              onChange={(e) => setForm({ ...form, compareAtPrice: e.target.value })}
+              helperText="Set higher than the final customer price to display a % OFF badge and feature in Best Deals."
+              fullWidth
+            />
             {form.unitType !== 'weight' && !isUsGroceryStore(store) && (
               <TextField
                 label={`Shipping weight per ${unitTypeShortLabel(form.unitType)} (kg)`} type="number"

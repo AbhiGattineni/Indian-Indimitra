@@ -18,25 +18,40 @@ export function createPlacesSessionToken() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
+function extractGoogleError(errBody) {
+  try {
+    const parsed = JSON.parse(errBody);
+    return parsed?.error?.message || '';
+  } catch {
+    return '';
+  }
+}
+
 // Returns { suggestions: [{ placeId, text }], apiError: string | null }
 export async function autocompleteAddress(input, countryCode, sessionToken) {
   if (!placesEnabled || !input?.trim()) return { suggestions: [], apiError: null };
+  const region = typeof countryCode === 'string' && /^[A-Z]{2}$/.test(countryCode.trim().toUpperCase())
+    ? countryCode.trim().toUpperCase()
+    : '';
   try {
     const res = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': API_KEY },
       body: JSON.stringify({
         input: input.trim(),
-        ...(countryCode ? { includedRegionCodes: [countryCode] } : {}),
+        ...(region ? { includedRegionCodes: [region] } : {}),
         ...(sessionToken ? { sessionToken } : {}),
       }),
     });
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
+      const detail = extractGoogleError(errBody);
       // eslint-disable-next-line no-console
-      console.warn('Places autocomplete failed:', res.status, errBody);
-      let msg = `Google Places API error (${res.status}).`;
-      if (res.status === 403) {
+      console.warn('Places autocomplete failed:', res.status, detail || errBody);
+      let msg = detail
+        ? `Google Places API (${res.status}): ${detail}`
+        : `Google Places API error (${res.status}).`;
+      if (res.status === 403 && !detail) {
         msg = `Google Maps API key rejected ${window.location.origin} (HTTP 403). Enable "Places API (New)" and allow ${window.location.origin}/* in Google Cloud Console API key restrictions.`;
       }
       return { suggestions: [], apiError: msg };
@@ -107,15 +122,17 @@ export async function getPlaceAddress(placeId, sessionToken) {
       },
     });
     if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      const detail = extractGoogleError(errBody);
       // eslint-disable-next-line no-console
-      console.warn('Place details lookup failed:', res.status, await res.text().catch(() => ''));
-      return null;
+      console.warn('Place details lookup failed:', res.status, detail || errBody);
+      return { _apiError: detail ? `Google Places Details (${res.status}): ${detail}` : `Google Places Details error (${res.status}).` };
     }
     const place = await res.json();
     return parseAddressComponents(place.addressComponents || [], place.formattedAddress || '');
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn('Place details lookup errored:', e);
-    return null;
+    return { _apiError: 'Network error fetching address details from Google Places.' };
   }
 }
