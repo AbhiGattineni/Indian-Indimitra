@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import {
   Dialog, IconButton, Box, Typography, Button, Chip, Divider, Snackbar,
-  ToggleButton, ToggleButtonGroup, TextField, Paper, Badge, Alert,
+  ToggleButton, ToggleButtonGroup, TextField, Paper, Badge, Alert, Stack,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
@@ -14,10 +14,17 @@ import RemoveIcon from '@mui/icons-material/Remove';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import ShoppingCartCheckoutIcon from '@mui/icons-material/ShoppingCartCheckout';
+import StorefrontIcon from '@mui/icons-material/Storefront';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LocalOfferIcon from '@mui/icons-material/LocalOffer';
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
 import { useCartStore } from '../store/useCartStore';
+import { useStoreSelection } from '../store/useStoreSelection';
 import {
-  formatMoney, formatSaleAmount, lineTotal as computeLineTotal, customerPrice,
+  formatMoney, formatSaleAmount, lineTotal as computeLineTotal, customerPrice, productDiscount,
 } from '../lib/calculations';
+import { isUsGroceryStore } from '../lib/constants';
+import { storeServesZip } from '../lib/usGrocery';
 import { piecesForGrams } from '../lib/pieceWeights';
 import { placeholderImage } from '../lib/placeholder';
 import ProductReviews from './ProductReviews';
@@ -41,10 +48,22 @@ const VOLUME_OPTIONS = [
   { amount: 1000, label: '1 L' },
 ];
 
-export default function ProductModal({ open, product, storeId, storeName, currency = 'INR', onClose }) {
+export default function ProductModal({
+  open,
+  product,
+  store = null,
+  storeId,
+  storeName,
+  currency = 'INR',
+  onClose,
+  onVisitStore,
+}) {
   const addItem = useCartStore((s) => s.addItem);
   const removeItem = useCartStore((s) => s.removeItem);
   const cartItems = useCartStore((s) => s.items);
+  const cartStoreId = useCartStore((s) => s.storeId);
+  const cartStoreName = useCartStore((s) => s.storeName);
+  const { selectedStore, setStore, usZipCode, openSwitcher } = useStoreSelection();
   const [qty, setQty] = useState(1);
   const [amount, setAmount] = useState(1000);
   const [instructions, setInstructions] = useState('');
@@ -56,24 +75,45 @@ export default function ProductModal({ open, product, storeId, storeName, curren
 
   if (!product) return null;
 
+  const resolvedStoreId = storeId || store?.id || product.storeId;
+  const resolvedStoreName = storeName || store?.name || '';
   const unitType = product.unitType || 'weight';
   const isPiece = unitType === 'piece';
   const tierOptions = unitType === 'volume' ? VOLUME_OPTIONS : WEIGHT_OPTIONS;
   const outOfStock = !product.quantity;
   const displayPrice = customerPrice(product);
+  const discount = productDiscount(product);
   const productImages = getProductImages(product).length ? getProductImages(product) : [placeholderImage(product.name)];
   const unitPrice = isPiece ? displayPrice : displayPrice * (amount / 1000); // price for the selected tier
   const lineTotal = unitPrice * qty;
+
+  // US Grocery stores require a verified 5-digit serviceable US ZIP before ordering.
+  const needsUsZipVerification = Boolean(
+    store && isUsGroceryStore(store) && !storeServesZip(store, usZipCode)
+  );
+  // Cart is one-store-at-a-time; warn clearly if adding from a different store.
+  const isDifferentCartStore = Boolean(
+    cartStoreId && resolvedStoreId && cartStoreId !== resolvedStoreId && cartItems.length > 0
+  );
 
   // Existing cart lines for this product (one per tier selected so far, or
   // the single line for a piece product) — shown so re-opening the modal
   // doesn't hide what's already been added.
   const existingLines = cartItems
-    .filter((i) => i.productId === product.id)
+    .filter((i) => i.productId === product.id && (!cartStoreId || cartStoreId === resolvedStoreId))
     .sort((a, b) => (a.grams || a.milliliters || 0) - (b.grams || b.milliliters || 0));
 
   const handleAdd = () => {
-    addItem(storeId, storeName, product, isPiece ? 1 : amount, qty, instructions.trim(), currency);
+    if (needsUsZipVerification) {
+      onClose();
+      openSwitcher(false, { view: 'us', pendingStore: store });
+      return;
+    }
+    if (store && selectedStore?.id !== store.id) {
+      // Sync selectedStore (also clears any prior store's cart before adding).
+      setStore(store);
+    }
+    addItem(resolvedStoreId, resolvedStoreName, product, isPiece ? 1 : amount, qty, instructions.trim(), currency);
     setToast(true);
     onClose();
   };
@@ -90,6 +130,18 @@ export default function ProductModal({ open, product, storeId, storeName, curren
       >
         <Box sx={{ position: 'relative', bgcolor: H.sand, borderBottom: `1px solid ${H.hairline}` }}>
           <ProductImageGallery images={productImages} alt={product.name} height={{ xs: 260, sm: 360 }} />
+          {discount && (
+            <Chip
+              icon={<LocalOfferIcon sx={{ fontSize: '0.9rem !important', color: `${H.cream} !important` }} />}
+              label={`${discount.percent}% OFF`}
+              size="small"
+              sx={{
+                position: 'absolute', top: 12, left: 12,
+                bgcolor: H.terracotta.main, color: H.cream, fontWeight: 700,
+                boxShadow: '0 2px 8px rgba(30,21,17,0.28)',
+              }}
+            />
+          )}
           <IconButton
             onClick={onClose}
             sx={{
@@ -103,28 +155,66 @@ export default function ProductModal({ open, product, storeId, storeName, curren
         </Box>
 
         <Box sx={{ p: { xs: 2.25, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          {storeName && <Typography variant="overline" sx={{ lineHeight: 1 }}>{storeName}</Typography>}
+          {resolvedStoreName && (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.6 }}>
+                <StorefrontIcon sx={{ fontSize: 15, color: H.brass.dark }} />
+                <Typography variant="overline" sx={{ lineHeight: 1 }}>{resolvedStoreName}</Typography>
+              </Box>
+              {onVisitStore && (
+                <Button
+                  size="small"
+                  onClick={() => { onClose(); onVisitStore(store || { id: resolvedStoreId, name: resolvedStoreName }); }}
+                  endIcon={<ArrowForwardIcon sx={{ fontSize: '0.95rem !important' }} />}
+                  sx={{ py: 0.25, px: 1, fontSize: '0.78rem', fontWeight: 700, color: H.terracotta.main }}
+                >
+                  Visit store
+                </Button>
+              )}
+            </Box>
+          )}
           <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
             <Typography variant="h5" component="h2" sx={{ fontSize: { xs: '1.4rem', sm: '1.65rem' } }}>
               {product.name}
             </Typography>
             <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-              <Typography sx={{ color: H.terracotta.main, fontWeight: 700, fontSize: { xs: '1.25rem', sm: '1.4rem' }, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
-                {formatMoney(displayPrice, currency)}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 0.75 }}>
+                {discount && (
+                  <Typography
+                    sx={{
+                      color: 'text.secondary', textDecoration: 'line-through',
+                      fontSize: '0.92rem', fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {formatMoney(discount.compareAtPrice, currency)}
+                  </Typography>
+                )}
+                <Typography sx={{ color: H.terracotta.main, fontWeight: 700, fontSize: { xs: '1.25rem', sm: '1.4rem' }, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
+                  {formatMoney(displayPrice, currency)}
+                </Typography>
+              </Box>
               <Typography variant="caption" color="text.secondary">per {product.unit}</Typography>
             </Box>
           </Box>
 
-          {outOfStock ? (
-            <Chip label="Sold out" size="small" sx={{ alignSelf: 'flex-start' }} />
-          ) : (
-            <Chip
-              size="small" color="success"
-              label={<Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>In stock · {product.quantity} {product.unit}</Box>}
-              sx={{ alignSelf: 'flex-start' }}
-            />
-          )}
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
+            {outOfStock ? (
+              <Chip label="Sold out" size="small" />
+            ) : (
+              <Chip
+                size="small" color="success"
+                label={<Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>In stock · {product.quantity} {product.unit}</Box>}
+              />
+            )}
+            {discount && (
+              <Chip
+                size="small"
+                variant="outlined"
+                label={`Save ${formatMoney(discount.savings, currency)} (${discount.percent}% off)`}
+                sx={{ borderColor: H.terracotta.light, color: H.terracotta.main, fontWeight: 600 }}
+              />
+            )}
+          </Box>
 
           {product.warning && (
             <Alert severity="error" icon={<WarningAmberIcon fontSize="small" />} sx={{ py: 0.25 }}>
@@ -255,17 +345,59 @@ export default function ProductModal({ open, product, storeId, storeName, curren
             </Typography>
           </Box>
 
-          <Button
-            variant="contained"
-            size="large"
-            startIcon={<ShoppingCartIcon />}
-            disabled={outOfStock}
-            onClick={handleAdd}
-            fullWidth
-            sx={{ py: 1.3, fontSize: '1rem' }}
-          >
-            {outOfStock ? 'Currently unavailable' : `Add to Cart · ${formatMoney(lineTotal, currency)}`}
-          </Button>
+          {needsUsZipVerification && (
+            <Alert severity="info" icon={<LocationOnOutlinedIcon fontSize="small" />} sx={{ py: 0.5 }}>
+              This is a local US Grocery store. Verify your 5-digit US ZIP code first to confirm delivery availability.
+            </Alert>
+          )}
+
+          {!needsUsZipVerification && isDifferentCartStore && (
+            <Alert severity="warning" sx={{ py: 0.5 }}>
+              Your cart has {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'} from{' '}
+              <strong>{cartStoreName || 'another store'}</strong>. Adding this item starts a fresh cart for{' '}
+              <strong>{resolvedStoreName || 'this store'}</strong>.
+            </Alert>
+          )}
+
+          <Stack direction={{ xs: 'column', sm: onVisitStore ? 'row' : 'column' }} spacing={1.25}>
+            <Button
+              variant="contained"
+              size="large"
+              startIcon={needsUsZipVerification ? <LocationOnOutlinedIcon /> : <ShoppingCartIcon />}
+              disabled={outOfStock}
+              onClick={handleAdd}
+              fullWidth
+              sx={{ py: 1.3, fontSize: '0.98rem' }}
+            >
+              {outOfStock
+                ? 'Currently unavailable'
+                : needsUsZipVerification
+                  ? 'Verify US ZIP to order'
+                  : isDifferentCartStore
+                    ? `Replace cart & Add · ${formatMoney(lineTotal, currency)}`
+                    : `Add to Cart · ${formatMoney(lineTotal, currency)}`}
+            </Button>
+            {onVisitStore && (
+              <Button
+                variant="outlined"
+                size="large"
+                startIcon={<StorefrontIcon />}
+                endIcon={<ArrowForwardIcon />}
+                onClick={() => { onClose(); onVisitStore(store || { id: resolvedStoreId, name: resolvedStoreName }); }}
+                sx={{
+                  py: 1.3,
+                  px: 2.25,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  borderColor: H.inputBorder,
+                  color: H.ink,
+                  '&:hover': { borderColor: H.terracotta.main, color: H.terracotta.main, bgcolor: H.sand },
+                }}
+              >
+                Visit {resolvedStoreName ? (resolvedStoreName.length > 18 ? 'store' : resolvedStoreName) : 'store'}
+              </Button>
+            )}
+          </Stack>
         </Box>
       </Dialog>
 

@@ -27,6 +27,13 @@ export const STORE_STATUS = {
   REJECTED: 'rejected',
 };
 
+// Soft visibility toggle: delisting a store hides it from customers without
+// deleting it (so past orders, reviews, and analytics remain intact).
+// Legacy stores without `listed` default to true.
+export function isStoreListed(store) {
+  return store?.listed !== false;
+}
+
 // Store business line: existing stores (without `storeType`) default to
 // INDIAN_PRODUCTS so legacy data requires zero migration.
 export const STORE_TYPES = {

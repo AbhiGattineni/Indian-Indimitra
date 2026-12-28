@@ -79,7 +79,12 @@ export default function AddressAutocomplete({
     // Rotate session token after completing a Place Details lookup (Google billing best practice).
     sessionTokenRef.current = createPlacesSessionToken();
     setLoading(false);
+    if (parsed?._apiError) {
+      setApiError(parsed._apiError);
+      return;
+    }
     if (parsed) {
+      setApiError('');
       setOptions([]);
       onSelectPlace(parsed);
     }

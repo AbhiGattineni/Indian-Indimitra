@@ -61,7 +61,10 @@ export default function Footer() {
 
           <Grid item xs={6} sm={4} md={2.5}>
             <Typography sx={heading}>Explore</Typography>
-            <MuiLink component={Link} to={storePath(selectedStore)} sx={linkSx}>Browse storefront</MuiLink>
+            <MuiLink component={Link} to="/" sx={linkSx}>Marketplace home</MuiLink>
+            {selectedStore && (
+              <MuiLink component={Link} to={storePath(selectedStore)} sx={linkSx}>Current store</MuiLink>
+            )}
             <MuiLink component={Link} to="/cart" sx={linkSx}>View cart</MuiLink>
             <MuiLink component={Link} to="/orders" sx={linkSx}>My orders</MuiLink>
             <MuiLink component={Link} to="/become-seller" sx={linkSx}>Become a seller</MuiLink>
