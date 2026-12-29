@@ -1,14 +1,13 @@
 // Marketplace landing page ('/'): Amazon / GroupKart-inspired storefront hub
 // with universal product & store search, hero banner carousel, sliding store &
-// product carousels (Best Deals, New Arrivals), paginated catalog grid, and
-// the Story of Indimitra.
+// product carousels (Best Deals, New Arrivals), and paginated catalog grid.
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Box, Typography, TextField, InputAdornment, IconButton, Button, Card, CardContent,
   CardActionArea, Grid, Chip, Rating, Skeleton, Stack, Paper, Collapse,
 } from '@mui/material';
-import { keyframes, alpha } from '@mui/material/styles';
+import { keyframes } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -18,9 +17,6 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import PublicIcon from '@mui/icons-material/Public';
 import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
 import LocalOfferIcon from '@mui/icons-material/LocalOffer';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined';
-import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import AddIcon from '@mui/icons-material/Add';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import GridViewIcon from '@mui/icons-material/GridView';
@@ -1217,109 +1213,6 @@ export default function Home() {
           </>
         )}
       </Box>
-
-      {/* 8. Story of Indimitra ("India to the World") */}
-      <Paper
-        elevation={0}
-        sx={{
-          position: 'relative', overflow: 'hidden', borderRadius: 3,
-          bgcolor: H.espresso, color: H.espressoText,
-          p: { xs: 3, sm: 5 }, mb: 2,
-          border: `1px solid ${alpha(H.brass.main, 0.35)}`,
-        }}
-      >
-        <Box
-          aria-hidden
-          sx={{
-            position: 'absolute', top: -80, right: -80, width: 280, height: 280, borderRadius: '50%',
-            background: `radial-gradient(circle, ${alpha(H.brass.main, 0.22)} 0%, transparent 70%)`,
-            pointerEvents: 'none',
-          }}
-        />
-        <Grid container spacing={{ xs: 3, md: 4 }} alignItems="center">
-          <Grid item xs={12} md={5}>
-            <Typography variant="overline" sx={{ color: H.brassOnDark, letterSpacing: '0.18em' }}>
-              Our Story · India to the World
-            </Typography>
-            <Typography
-              component="h2"
-              sx={{ fontFamily: SERIF, fontWeight: 700, fontSize: { xs: '1.65rem', sm: '2.1rem' }, color: H.cream, lineHeight: 1.15, mt: 0.75 }}
-            >
-              Bringing Hometown Craft to Every Indian Kitchen, Everywhere
-            </Typography>
-            <Typography sx={{ color: 'rgba(255, 253, 249, 0.78)', mt: 1.5, lineHeight: 1.7, fontSize: '0.94rem' }}>
-              Indimitra started with a simple promise: no matter where life takes you, the authentic flavors of home — small-batch sweets, sun-cured pickles, heirloom spices, and fresh daily Indian groceries — should never feel far away.
-            </Typography>
-            <Box sx={{ display: 'flex', gap: 1.25, mt: 2.5, flexWrap: 'wrap' }}>
-              <Button
-                variant="contained"
-                onClick={() => storesSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
-                sx={{ bgcolor: H.brass.main, color: H.espresso, fontWeight: 700, '&:hover': { bgcolor: H.brass.light } }}
-              >
-                Start Shopping
-              </Button>
-              <Button
-                component={Link}
-                to="/become-seller"
-                variant="outlined"
-                sx={{
-                  borderColor: 'rgba(255,253,249,0.35)', color: H.cream,
-                  '&:hover': { borderColor: H.brassOnDark, bgcolor: 'rgba(255,253,249,0.06)' },
-                }}
-              >
-                Sell on Indimitra
-              </Button>
-            </Box>
-          </Grid>
-
-          <Grid item xs={12} md={7}>
-            <Grid container spacing={2}>
-              {[
-                {
-                  icon: <VerifiedOutlinedIcon />,
-                  title: 'Trusted Local Makers',
-                  body: 'Every store on Indimitra is reviewed and onboarded directly — real regional kitchens and specialty makers.',
-                },
-                {
-                  icon: <Inventory2OutlinedIcon />,
-                  title: 'Export-Grade Packing',
-                  body: 'Packed fresh to order in sealed, travel-safe cartons built to preserve aroma and crunch across continents.',
-                },
-                {
-                  icon: <PublicIcon />,
-                  title: 'India to the World',
-                  body: 'Seamless delivery across India and international destinations with transparent weight-based shipping.',
-                },
-                {
-                  icon: <AutoAwesomeIcon />,
-                  title: 'Local US Grocery Partners',
-                  body: 'Live in the US? Enter your ZIP code to order fresh everyday Indian groceries from partner stores near you.',
-                },
-              ].map((pillar) => (
-                <Grid item xs={12} sm={6} key={pillar.title}>
-                  <Box
-                    sx={{
-                      p: 2.25, height: '100%', borderRadius: 2,
-                      bgcolor: 'rgba(255, 253, 249, 0.05)',
-                      border: '1px solid rgba(226, 184, 107, 0.22)',
-                      transition: 'transform 0.25s ease, border-color 0.25s ease',
-                      '&:hover': { transform: 'translateY(-2px)', borderColor: 'rgba(226, 184, 107, 0.5)' },
-                    }}
-                  >
-                    <Box sx={{ color: H.brassOnDark, mb: 1 }}>{pillar.icon}</Box>
-                    <Typography sx={{ fontFamily: SERIF, fontWeight: 700, fontSize: '1.02rem', color: H.cream, mb: 0.5 }}>
-                      {pillar.title}
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: 'rgba(255, 253, 249, 0.72)', lineHeight: 1.55, fontSize: '0.84rem' }}>
-                      {pillar.body}
-                    </Typography>
-                  </Box>
-                </Grid>
-              ))}
-            </Grid>
-          </Grid>
-        </Grid>
-      </Paper>
 
       {/* Hybrid Product Quick-View Modal (Add to Cart + Visit Store) */}
       <ProductModal
