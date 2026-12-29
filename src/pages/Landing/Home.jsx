@@ -1,13 +1,12 @@
 // Marketplace landing page ('/'): Amazon / GroupKart-inspired storefront hub
-// with universal product & store search, hero banner carousel, simple dual-mode
-// Indian Products + US Grocery Delivery strip, sliding store & product carousels
-// (Best Deals, New Arrivals) with "Show all" toggles, paginated catalog grid,
-// and the Story of Indimitra.
+// with universal product & store search, hero banner carousel, sliding store &
+// product carousels (Best Deals, New Arrivals), paginated catalog grid, and
+// the Story of Indimitra.
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Box, Typography, TextField, InputAdornment, IconButton, Button, Card, CardContent,
-  CardActionArea, Grid, Chip, Rating, Skeleton, Alert, Stack, Paper, Collapse, Divider,
+  CardActionArea, Grid, Chip, Rating, Skeleton, Stack, Paper, Collapse,
 } from '@mui/material';
 import { keyframes, alpha } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
@@ -18,12 +17,10 @@ import StorefrontIcon from '@mui/icons-material/Storefront';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import PublicIcon from '@mui/icons-material/Public';
 import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
-import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
 import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import AddIcon from '@mui/icons-material/Add';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import GridViewIcon from '@mui/icons-material/GridView';
@@ -34,14 +31,12 @@ import {
   listActiveProducts, listAllReviews, getPlatformConfig, logDemandEvent,
 } from '../../firebase/db';
 import {
-  ROLES, isUsGroceryStore, storeCurrency, storeTypeOf,
+  ROLES, isUsGroceryStore, storeCurrency,
 } from '../../lib/constants';
 import {
   formatMoney, customerPrice, productDiscount,
 } from '../../lib/calculations';
-import {
-  normalizeUsZip, storeServesZip, getMatchingUsStoresForZip,
-} from '../../lib/usGrocery';
+import { storeServesZip } from '../../lib/usGrocery';
 import { storePath } from '../../lib/storeLinks';
 import { ratingsByProduct } from '../../lib/reviews';
 import { productImages } from '../../lib/productImages';
@@ -637,7 +632,7 @@ export default function Home() {
   const navigate = useNavigate();
   const { user, profile } = useAuthStore();
   const {
-    stores, ensureStores, loaded, setStore, usZipCode, setUsZipCode, openSwitcher,
+    stores, ensureStores, loaded, setStore, usZipCode, openSwitcher,
   } = useStoreSelection();
 
   const [products, setProducts] = useState([]);
@@ -649,16 +644,7 @@ export default function Home() {
   const [search, setSearch] = useState('');
   const lastLoggedSearchRef = useRef('');
 
-  // US Grocery inline ZIP checker state (informational — does not hide or
-  // dynamically mutate the marketplace carousels/catalog below).
-  const [zipInput, setZipInput] = useState(usZipCode || '');
-  const [zipFeedback, setZipFeedback] = useState('');
-  const [zipUnserved, setZipUnserved] = useState('');
-  const [wishlistText, setWishlistText] = useState('');
-  const [wishlistSent, setWishlistSent] = useState(false);
-
   // Carousel vs "Show all" toggles
-  const [showAllStores, setShowAllStores] = useState(false);
   const [showAllDeals, setShowAllDeals] = useState(false);
   const [showAllNew, setShowAllNew] = useState(false);
 
@@ -674,7 +660,6 @@ export default function Home() {
   const catalogSectionRef = useRef(null);
 
   useEffect(() => { ensureStores(); }, [ensureStores]);
-  useEffect(() => { if (usZipCode && !zipInput) setZipInput(usZipCode); }, [usZipCode]);
 
   useEffect(() => {
     let active = true;
@@ -695,29 +680,18 @@ export default function Home() {
 
   const isStaff = profile?.role === ROLES.ADMIN || profile?.role === ROLES.FDM;
 
-  // All approved, listed stores visible to this visitor — always shown
-  // together (both Indian Products & US Grocery) without dynamic filtering.
+  // All approved, listed stores visible to this visitor — Indian makers first,
+  // followed by US Grocery partners.
   const allVisibleStores = useMemo(
     () => stores.filter((s) => isStaff || !s.internal),
     [stores, isStaff],
   );
-  const indianStores = useMemo(
-    () => allVisibleStores.filter((s) => !isUsGroceryStore(s)),
-    [allVisibleStores],
-  );
-  const allUsStores = useMemo(
-    () => allVisibleStores.filter((s) => isUsGroceryStore(s)),
-    [allVisibleStores],
-  );
-  const matchingUsStores = useMemo(
-    () => (usZipCode ? getMatchingUsStoresForZip(allUsStores, usZipCode) : []),
-    [allUsStores, usZipCode],
-  );
-
-  // Indian makers first, followed by US Grocery partners (consistent order).
   const displayedStores = useMemo(
-    () => [...indianStores, ...allUsStores],
-    [indianStores, allUsStores],
+    () => [
+      ...allVisibleStores.filter((s) => !isUsGroceryStore(s)),
+      ...allVisibleStores.filter((s) => isUsGroceryStore(s)),
+    ],
+    [allVisibleStores],
   );
 
   const storeById = useMemo(
@@ -832,49 +806,6 @@ export default function Home() {
     setStore(store);
     navigate(storePath(store));
   }, [usZipCode, openSwitcher, setStore, navigate]);
-
-  const handleCheckUsZip = (e) => {
-    if (e) e.preventDefault();
-    const z = normalizeUsZip(zipInput);
-    if (!z) {
-      setZipFeedback('Please enter a valid 5-digit US ZIP code (e.g. 75035).');
-      return;
-    }
-    setZipFeedback('');
-    setWishlistSent(false);
-    setUsZipCode(z);
-    const matched = getMatchingUsStoresForZip(allUsStores, z);
-    logDemandEvent({
-      type: 'zip_check',
-      zipCode: z,
-      storeType: 'us_grocery',
-      deliverable: matched.length > 0,
-      matchedCount: matched.length,
-      customerUid: user?.uid || '',
-      customerEmail: user?.email || '',
-    });
-    if (matched.length === 0) {
-      setZipUnserved(z);
-    } else {
-      setZipUnserved('');
-    }
-  };
-
-  const handleSendWishlist = async (e) => {
-    e.preventDefault();
-    if (!wishlistText.trim() || !zipUnserved) return;
-    await logDemandEvent({
-      type: 'wishlist_request',
-      zipCode: zipUnserved,
-      query: wishlistText.trim(),
-      storeType: 'us_grocery',
-      deliverable: false,
-      customerUid: user?.uid || '',
-      customerEmail: user?.email || '',
-    });
-    setWishlistText('');
-    setWishlistSent(true);
-  };
 
   const quickStore = quickProduct ? storeById[quickProduct.storeId] : null;
   const loading = !loaded || dataLoading;
@@ -997,169 +928,7 @@ export default function Home() {
         onExploreDeals={() => dealsSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
       />
 
-      {/* 3. Simple Dual-Delivery Overview (Indian Products + US Grocery) */}
-      <Box sx={{ mb: { xs: 4, sm: 5 }, animation: `${fadeSlideUp} 0.35s ease both` }}>
-        <Box sx={{ mb: 1.5 }}>
-          <Typography variant="overline" sx={{ display: 'block', lineHeight: 1.2 }}>
-            Two ways Indimitra delivers
-          </Typography>
-          <Typography variant="h5" component="h2" sx={{ fontSize: { xs: '1.2rem', sm: '1.45rem' } }}>
-            India to the World &amp; Local US Grocery Delivery
-          </Typography>
-        </Box>
-
-        <Grid container spacing={2}>
-          {/* Service 1: Indian Products Delivery */}
-          <Grid item xs={12} md={6}>
-            <Paper
-              elevation={0}
-              sx={{
-                p: { xs: 2, sm: 2.5 }, height: '100%', borderRadius: 2.5,
-                border: `1px solid ${H.hairline}`, bgcolor: H.cream,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.75 }}>
-                <Box
-                  sx={{
-                    width: 46, height: 46, borderRadius: 2, flexShrink: 0,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    bgcolor: alpha(H.terracotta.main, 0.1), color: H.terracotta.main,
-                  }}
-                >
-                  <PublicIcon />
-                </Box>
-                <Box sx={{ flex: 1 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography sx={{ fontFamily: SERIF, fontWeight: 700, fontSize: '1.12rem', color: H.ink }}>
-                      Indian Products · Worldwide
-                    </Typography>
-                    <Chip
-                      size="small"
-                      label={`${indianStores.length} stores · ₹ INR`}
-                      sx={{ fontWeight: 700, fontSize: '0.72rem', bgcolor: alpha(H.terracotta.main, 0.1), color: H.terracotta.dark }}
-                    />
-                  </Box>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.6, lineHeight: 1.6 }}>
-                    Authentic hometown sweets, snacks, spices &amp; pickles from regional Indian makers — shipped across India and internationally.
-                  </Typography>
-                </Box>
-              </Box>
-            </Paper>
-          </Grid>
-
-          {/* Service 2: US Grocery Delivery with inline 5-digit ZIP check */}
-          <Grid item xs={12} md={6}>
-            <Paper
-              elevation={0}
-              sx={{
-                p: { xs: 2, sm: 2.5 }, height: '100%', borderRadius: 2.5,
-                border: `1px solid ${H.hairline}`, bgcolor: H.cream,
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.75 }}>
-                <Box
-                  sx={{
-                    width: 46, height: 46, borderRadius: 2, flexShrink: 0,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    bgcolor: alpha(H.brass.main, 0.16), color: H.brass.dark,
-                  }}
-                >
-                  <LocalShippingOutlinedIcon />
-                </Box>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography sx={{ fontFamily: SERIF, fontWeight: 700, fontSize: '1.12rem', color: H.ink }}>
-                      US Grocery Delivery · Local
-                    </Typography>
-                    <Chip
-                      size="small"
-                      label={usZipCode ? `ZIP ${usZipCode} · ${matchingUsStores.length} nearby` : `${allUsStores.length} US stores · $ USD`}
-                      sx={{ fontWeight: 700, fontSize: '0.72rem', bgcolor: H.sand, color: H.ink }}
-                    />
-                  </Box>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4, mb: 1.25, lineHeight: 1.5 }}>
-                    Fresh Indian groceries delivered locally in the US. Check your 5-digit ZIP to see nearby US stores.
-                  </Typography>
-                  <Box component="form" onSubmit={handleCheckUsZip} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                    <TextField
-                      size="small"
-                      placeholder="Enter 5-digit US ZIP (e.g. 75035)"
-                      value={zipInput}
-                      onChange={(e) => { setZipInput(e.target.value.replace(/[^\d-]/g, '').slice(0, 10)); setZipFeedback(''); }}
-                      inputProps={{ inputMode: 'numeric', maxLength: 10 }}
-                      sx={{ flex: 1, bgcolor: H.ivory }}
-                      InputProps={{
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <LocationOnOutlinedIcon sx={{ fontSize: 18, color: H.brass.dark }} />
-                          </InputAdornment>
-                        ),
-                      }}
-                    />
-                    <Button type="submit" variant="contained" size="small" sx={{ px: 2, py: 0.95, whiteSpace: 'nowrap' }}>
-                      Check ZIP
-                    </Button>
-                  </Box>
-                  {zipFeedback && (
-                    <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5 }}>
-                      {zipFeedback}
-                    </Typography>
-                  )}
-                  {usZipCode && matchingUsStores.length > 0 && (
-                    <Box sx={{ mt: 1.25 }}>
-                      <Typography variant="caption" sx={{ color: 'success.dark', fontWeight: 700, display: 'block', mb: 0.75 }}>
-                        ✓ {matchingUsStores.length} US Grocery {matchingUsStores.length === 1 ? 'store delivers' : 'stores deliver'} to {usZipCode}:
-                      </Typography>
-                      <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
-                        {matchingUsStores.map((s) => (
-                          <Chip
-                            key={s.id}
-                            size="small"
-                            clickable
-                            icon={<StorefrontIcon sx={{ fontSize: '0.85rem !important' }} />}
-                            label={`${s.name} →`}
-                            onClick={() => handleVisitStore(s)}
-                            sx={{
-                              fontWeight: 700, bgcolor: H.ivory, border: `1px solid ${H.brass.main}`,
-                              color: H.ink, '&:hover': { bgcolor: H.sand },
-                            }}
-                          />
-                        ))}
-                      </Box>
-                    </Box>
-                  )}
-                  {zipUnserved && (
-                    <Alert severity="info" sx={{ mt: 1.25, py: 0.5 }}>
-                      We don&apos;t have a local US Grocery partner in <strong>{zipUnserved}</strong> yet — you can still shop Indian Products worldwide!
-                      {wishlistSent ? (
-                        <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.75, fontWeight: 700, color: 'success.dark' }}>
-                          <CheckCircleOutlineIcon sx={{ fontSize: 16 }} /> Request saved — we&apos;ll prioritize {zipUnserved}!
-                        </Typography>
-                      ) : (
-                        <Box component="form" onSubmit={handleSendWishlist} sx={{ display: 'flex', gap: 0.75, mt: 0.75 }}>
-                          <TextField
-                            size="small"
-                            placeholder="Tell us what groceries you want in your ZIP"
-                            value={wishlistText}
-                            onChange={(e) => setWishlistText(e.target.value)}
-                            fullWidth
-                            sx={{ bgcolor: H.cream }}
-                          />
-                          <Button type="submit" size="small" variant="outlined" sx={{ whiteSpace: 'nowrap' }}>
-                            Request
-                          </Button>
-                        </Box>
-                      )}
-                    </Alert>
-                  )}
-                </Box>
-              </Box>
-            </Paper>
-          </Grid>
-        </Grid>
-      </Box>
-
-      {/* 4. Sliding Stores Carousel (+ Show all) */}
+      {/* 3. Sliding Stores Carousel ("Show all" opens the store switcher modal) */}
       <Box ref={storesSectionRef}>
         <CarouselSection
           id="stores"
@@ -1167,13 +936,13 @@ export default function Home() {
           title="Explore Our Stores"
           subtitle="Indian makers shipping worldwide and local US Grocery partners — pick any store to browse its full catalog."
           count={displayedStores.length}
-          showAll={showAllStores}
-          onToggleShowAll={() => setShowAllStores((v) => !v)}
+          showAll={false}
+          onToggleShowAll={() => openSwitcher(false)}
         >
-          {({ layout }) => {
+          {() => {
             if (loading) {
               return Array.from({ length: 4 }).map((_, i) => (
-                <Card key={i} sx={{ minWidth: layout === 'carousel' ? 250 : undefined, flexShrink: 0 }}>
+                <Card key={i} sx={{ minWidth: 250, flexShrink: 0 }}>
                   <Skeleton variant="rectangular" height={122} />
                   <CardContent>
                     <Skeleton width="70%" height={24} />
@@ -1188,21 +957,6 @@ export default function Home() {
                 <Paper variant="outlined" sx={{ p: 3, width: '100%', textAlign: 'center', bgcolor: H.cream }}>
                   <Typography fontWeight={600}>No stores available yet — check back soon.</Typography>
                 </Paper>
-              );
-            }
-            if (layout === 'grid') {
-              return (
-                <Grid container spacing={{ xs: 1.5, sm: 2.25 }}>
-                  {displayedStores.map((s) => (
-                    <Grid item xs={12} sm={6} md={4} lg={3} key={s.id}>
-                      <StoreCard
-                        store={s}
-                        itemCount={itemCountByStore[s.id] || 0}
-                        onClick={() => handleVisitStore(s)}
-                      />
-                    </Grid>
-                  ))}
-                </Grid>
               );
             }
             return displayedStores.map((s) => (
